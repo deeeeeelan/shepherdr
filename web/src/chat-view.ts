@@ -36,6 +36,21 @@ function rememberVerboseShown(shown: boolean): void {
   }
 }
 
+interface TurnNodes {
+  kind: "turn";
+  container: HTMLElement;
+  work?: HTMLDetailsElement;
+  workBody?: HTMLElement;
+  summary?: HTMLElement;
+  reply?: HTMLElement;
+  workRendered: number;
+}
+
+interface MessageNodes {
+  kind: "message";
+  container: HTMLElement;
+}
+
 interface ChatPageOptions {
   title: string;
   subtitle?: string;
@@ -123,6 +138,7 @@ export class ChatPage {
   #hasMore = true;
   #loadingEarlier = false;
   #expandedTurns = new Set<string>();
+  #groupNodes = new Map<string, TurnNodes | MessageNodes>();
   #openFolds = new Set<string>();
   #unseen = 0;
   #modelSheet: HTMLElement | undefined;
@@ -248,18 +264,17 @@ export class ChatPage {
       if (this.#loading) this.#loading.hidden = true;
       return;
     }
-    const height = this.#list.scrollHeight;
+    const heightBefore = this.#list.scrollHeight;
     const unseenBefore = this.#unseen;
-    const merged = mergeChatMessages(page.messages, this.#messages);
+    const topBefore = this.#list.scrollTop;
+    this.#messages = mergeChatMessages(page.messages, this.#messages);
     this.#start = page.start;
     this.#hasMore = page.hasMore;
-    this.#list.replaceChildren();
-    this.#messages = [];
-    this.#renderedCount = 0;
-    this.#renderNew(merged);
-    // Older messages are already read: they must not raise the new counter.
+    this.#renderNew();
+    // Older messages are already read, and they push the reader down by exactly
+    // their height.
     this.#unseen = unseenBefore;
-    this.#list.scrollTop += this.#list.scrollHeight - height;
+    this.#list.scrollTop = topBefore + (this.#list.scrollHeight - heightBefore);
     this.#loadingEarlier = false;
     if (this.#loading) this.#loading.hidden = true;
     this.#updateLatestAction();
@@ -439,18 +454,34 @@ export class ChatPage {
 
   // #renderNew rebuilds the list from groups. A turn's work folds into one
   // layer, so a reply sits right under the message that asked for it.
+  // #renderNew reconciles the list against the transcript. Existing nodes are
+  // kept, so an open fold stays open and a scrolled box keeps its position; only
+  // missing groups and new steps are added.
   #renderNew(explicit?: ChatMessage[]): void {
     if (explicit) this.#messages = explicit;
     const follow = this.#nearBottom() || this.#pinned;
     const previousTop = this.#list.scrollTop;
     const grown = this.#messages.length - this.#renderedCount;
-    const nodes: HTMLElement[] = [];
-    for (const group of groupMessages(this.#messages)) {
-      nodes.push(...this.#renderGroup(group));
-    }
-    this.#list.replaceChildren(...(this.#empty.hidden ? nodes : [this.#empty, ...nodes]));
+    const groups = groupMessages(this.#messages);
+
+    groups.forEach((group, position) => {
+      if (group.kind === "message") {
+        if (this.#groupNodes.has(group.message.id)) return;
+        const node = this.#renderMessage(group.message);
+        this.#groupNodes.set(group.message.id, { kind: "message", container: node });
+        this.#placeGroup(node, position);
+        return;
+      }
+      const existing = this.#groupNodes.get(group.key);
+      if (!existing || existing.kind !== "turn") {
+        const node = this.#createTurn(group);
+        this.#placeGroup(node, position);
+        return;
+      }
+      this.#updateTurn(existing, group);
+    });
+
     this.#renderedCount = this.#messages.length;
-    // A rebuild must not move the reader or close what they opened.
     if (!follow) this.#list.scrollTop = previousTop;
     if (!follow && grown > 0) this.#unseen += grown;
     const current = [...this.#messages].reverse().find((message) => message.role === "assistant" && message.model);
@@ -464,19 +495,61 @@ export class ChatPage {
     this.#updateLatestAction();
   }
 
-  #renderGroup(group: ChatGroup): HTMLElement[] {
-    if (group.kind === "message") return [this.#renderMessage(group.message)];
-    const nodes: HTMLElement[] = [];
-    if (group.work.length > 0) nodes.push(this.#renderWork(group));
-    if (group.reply) nodes.push(this.#renderMessage(group.reply));
-    return nodes;
+  #placeGroup(node: HTMLElement, position: number): void {
+    const offset = this.#empty.hidden ? 0 : 1;
+    const before = this.#list.children[position + offset] ?? null;
+    this.#list.insertBefore(node, before);
   }
 
-  // #renderWork is the collapsible layer between a prompt and its answer.
-  #renderWork(group: Extract<ChatGroup, { kind: "turn" }>): HTMLElement {
+  #createTurn(group: Extract<ChatGroup, { kind: "turn" }>): HTMLElement {
+    const container = element("div", "chat-turn");
+    const turn: TurnNodes = { kind: "turn", container, workRendered: 0 };
+    this.#groupNodes.set(group.key, turn);
+    if (group.work.length > 0) this.#mountWork(turn, group);
+    if (group.reply) this.#mountReply(turn, group.reply);
+    return container;
+  }
+
+  #mountWork(turn: TurnNodes, group: Extract<ChatGroup, { kind: "turn" }>): void {
+    const details = this.#workFold(group);
+    turn.work = details;
+    turn.summary = details.querySelector<HTMLElement>("summary") ?? undefined;
+    turn.workBody = details.querySelector<HTMLElement>(".chat-work-body") ?? undefined;
+    turn.container.append(details);
+    this.#appendWork(turn, group);
+  }
+
+  #mountReply(turn: TurnNodes, reply: ChatMessage): void {
+    turn.reply = this.#renderMessage(reply);
+    turn.container.append(turn.reply);
+  }
+
+  // #updateTurn adds only what arrived: new steps and, at the end, the reply.
+  #updateTurn(turn: TurnNodes, group: Extract<ChatGroup, { kind: "turn" }>): void {
+    if (group.work.length > 0 && !turn.work) this.#mountWork(turn, group);
+    else if (group.work.length > turn.workRendered) this.#appendWork(turn, group);
+    if (turn.summary) {
+      turn.summary.textContent = `${turn.work?.open ? "▾" : "▸"} ${this.#workLabel(group)}`;
+    }
+    if (group.reply && !turn.reply) this.#mountReply(turn, group.reply);
+  }
+
+  #appendWork(turn: TurnNodes, group: Extract<ChatGroup, { kind: "turn" }>): void {
+    if (!turn.workBody) return;
+    for (const message of group.work.slice(turn.workRendered)) {
+      turn.workBody.append(this.#renderMessage(message));
+    }
+    turn.workRendered = group.work.length;
+  }
+
+  #workLabel(group: Extract<ChatGroup, { kind: "turn" }>): string {
     const steps = workSteps(group);
     const latest = latestWorkLine(group);
-    const label = [steps > 0 ? `${steps} step${steps === 1 ? "" : "s"}` : "work", latest].filter(Boolean).join(" · ");
+    return [steps > 0 ? `${steps} step${steps === 1 ? "" : "s"}` : "work", latest].filter(Boolean).join(" · ");
+  }
+
+  // #workFold is the collapsible layer between a prompt and its answer.
+  #workFold(group: Extract<ChatGroup, { kind: "turn" }>): HTMLDetailsElement {
     const open = this.#expandedTurns.has(group.key);
     const details = element("details", "chat-work");
     details.dataset.turn = group.key;
@@ -484,19 +557,15 @@ export class ChatPage {
     details.addEventListener("toggle", () => {
       if (details.open) this.#expandedTurns.add(group.key);
       else this.#expandedTurns.delete(group.key);
-      summary.textContent = `${details.open ? "▾" : "▸"} ${label}`;
+      if (details.firstElementChild) {
+        details.firstElementChild.textContent = `${details.open ? "▾" : "▸"} ${this.#workLabel(group)}`;
+      }
     });
-    const summary = element("summary", undefined, `${open ? "▾" : "▸"} ${label}`);
-    details.append(summary);
-    const body = element("div", "chat-work-body");
-    for (const message of group.work) body.append(this.#renderMessage(message));
-    details.append(body);
+    details.append(element("summary", undefined, `${open ? "▾" : "▸"} ${this.#workLabel(group)}`));
+    details.append(element("div", "chat-work-body"));
     return details;
   }
 
-
-  // #updateLatestAction shows "latest" only when the newest message is out of
-  // view, and counts what arrived while the reader was away.
   #updateLatestAction(): void {
     if (!this.#toLatest) return;
     const away = !this.#nearBottom();

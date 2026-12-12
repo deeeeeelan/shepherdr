@@ -3184,3 +3184,10 @@ button.terminal-row:hover {
 .chat-work > summary::-webkit-details-marker {
   display: none;
 }
+
+/* One turn's container: the work fold, then the reply. */
+.chat-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
