@@ -227,7 +227,7 @@ export async function sendChatPrompt(target: ChatTarget, text: string): Promise<
 export interface ChatPollerOptions {
   target: ChatTarget;
   onMessages(messages: ChatMessage[], poll: ChatPoll): void;
-  onStatus(status: "live" | "waiting"): void;
+  onStatus(status: "live" | "waiting" | "signed-out"): void;
 }
 
 // ChatPoller owns the poll loop and cursor. Polling survives the background tab
@@ -279,6 +279,11 @@ export class ChatPoller {
       });
       if (!response.ok) {
         this.#options.onStatus("waiting");
+        return;
+      }
+      // Behind Access an expired session answers with HTML or a redirect.
+      if (!(response.headers.get("content-type") ?? "").includes("application/json")) {
+        this.#options.onStatus("signed-out");
         return;
       }
       const poll = parseChatPoll(await response.json());

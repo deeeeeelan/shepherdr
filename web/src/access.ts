@@ -91,6 +91,15 @@ export function suggestedDeviceLabel(information?: NavigatorPlatformInformation)
   return "This device";
 }
 
+export function classifyProbe(type: string, status: number, contentType: string): AccessProbe {
+  if (type === "opaqueredirect") return "signed-out";
+  if (status === 401 || status === 302 || status === 303) return "signed-out";
+  if (status === 404) return "sign-in-off";
+  if (status !== 200) return "unavailable";
+  if (!contentType.includes("application/json")) return "signed-out";
+  return "protected";
+}
+
 export class AccessController {
   readonly #actions: AccessActions;
   readonly #document: Document;
@@ -110,17 +119,20 @@ export class AccessController {
     this.#actions = actions;
   }
 
+  // classifyProbe turns one probe answer into a mode. A redirect or an HTML
+  // body means the Access session ended, not that authority is intact.
+  // probe asks whether this browser still holds authority. Behind Cloudflare
+  // Access an expired session answers with a redirect or a login page, which a
+  // plain fetch would follow into a 200. Both mean signed-out here.
   async probe(): Promise<AccessProbe> {
     try {
       const response = await fetch("/api/devices", {
         cache: "no-store",
         credentials: "same-origin",
+        redirect: "manual",
         headers: { Accept: "application/json" },
       });
-      if (response.status === 200) return "protected";
-      if (response.status === 401) return "signed-out";
-      if (response.status === 404) return "sign-in-off";
-      return "unavailable";
+      return classifyProbe(response.type, response.status, response.headers.get("content-type") ?? "");
     } catch {
       return "unavailable";
     }

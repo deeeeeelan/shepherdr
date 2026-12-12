@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { Window } from "happy-dom";
 
-import { AccessController, hasInvitationFragment, invitationToken, suggestedDeviceLabel } from "./access.ts";
+import { AccessController, classifyProbe, hasInvitationFragment, invitationToken, suggestedDeviceLabel } from "./access.ts";
 import { HomeView } from "./home-view.ts";
 
 const validInvitation = "A".repeat(43);
@@ -464,3 +464,13 @@ function buttonWithText(root: ParentNode, text: string): HTMLButtonElement {
   if (!button) throw new Error(`missing button ${text}`);
   return button;
 }
+
+test("an Access redirect or login page means signed out, not protected", () => {
+  assert.equal(classifyProbe("opaqueredirect", 0, ""), "signed-out");
+  assert.equal(classifyProbe("basic", 302, "text/html"), "signed-out");
+  assert.equal(classifyProbe("basic", 200, "text/html; charset=utf-8"), "signed-out");
+  assert.equal(classifyProbe("basic", 401, "application/json"), "signed-out");
+  assert.equal(classifyProbe("basic", 200, "application/json"), "protected");
+  assert.equal(classifyProbe("basic", 404, "text/plain"), "sign-in-off");
+  assert.equal(classifyProbe("basic", 503, "text/plain"), "unavailable");
+});

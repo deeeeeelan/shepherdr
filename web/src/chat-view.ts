@@ -206,7 +206,10 @@ export class ChatPage {
 
     this.#poller = new ChatPoller({
       target,
-      onStatus: (status) => { this.#status.textContent = status === "live" ? "live" : "waiting"; },
+      onStatus: (status) => {
+        this.#status.textContent = status === "live" ? "live" : status === "signed-out" ? "sign in again" : "waiting";
+        if (status === "signed-out") this.#showSignIn();
+      },
       onMessages: (incoming, poll) => {
         if (poll.agent) this.#agent = poll.agent;
         this.#messages = mergeChatMessages(this.#messages, incoming);
@@ -236,6 +239,16 @@ export class ChatPage {
     this.#pinned = true;
     this.#renderNew();
     this.#poller?.start(page.cursor);
+  }
+
+  // #showSignIn offers the one action that helps once Access ended the session.
+  #showSignIn(): void {
+    if (this.#host.querySelector(".chat-sign-in")) return;
+    const notice = element("div", "chat-sign-in");
+    notice.append(element("span", undefined, "Session ended."));
+    const reload = action("Sign in", () => window.location.reload(), "chat-sign-in-action");
+    notice.append(reload);
+    this.#host.append(notice);
   }
 
   #showEmpty(poll: { reason?: string }): void {

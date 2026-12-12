@@ -9,6 +9,7 @@ import {
   maintainHomeConnection,
   nextHomeCheckDelay,
   refreshHomeConnectionView,
+  HOME_RETRY_DELAY_MS,
   homeCheckDueAfter,
   resumeHomeConnection,
   type HomeAccessMode,
@@ -239,6 +240,7 @@ function activateHomeSocket(socket: WebSocket): void {
       const wasCurrent = homeEvidenceCurrent();
       if (isHomeHeartbeat(parsed)) {
         homeConnections.recordValidFrame(socket);
+        homeReconnectDelay = HOME_RETRY_DELAY_MS;
         lastValidHomeFrameAt = now;
         if (!wasCurrent) render();
         scheduleHomeCheck();
@@ -256,6 +258,7 @@ function activateHomeSocket(socket: WebSocket): void {
       const completeState = parseCompleteHomeState(parsed);
       if (!completeState) throw new Error("invalid Home frame");
       homeConnections.recordValidFrame(socket);
+      homeReconnectDelay = HOME_RETRY_DELAY_MS;
       lastValidHomeFrameAt = now;
       const changed = raw !== publishedStateSignature;
       sides = { core: completeState.core, tui: completeState.tui };
@@ -268,16 +271,58 @@ function activateHomeSocket(socket: WebSocket): void {
       socket.close();
     }
   });
-  socket.addEventListener("close", () => {
+  socket.addEventListener("close", (event) => {
     if (!homeConnections.release(socket)) return;
-    if (!sessionRotating && accessMode === "active") {
+    if (sessionRotating) return;
+    if (accessMode === "active") {
       homeAuthorityReady = false;
-      probeAccess();
+      scheduleHomeReconnect(event.code);
       return;
     }
-    if (accessMode === "sign-in-off") scheduleHomeCheck();
+    scheduleHomeCheck();
   });
   scheduleHomeCheck();
+}
+
+// homeReconnect holds the growing delay between attempts while the page is
+// visible. Cloudflare Access and a phone changing networks both drop the socket
+// without telling the page why, so the page asks again rather than waiting.
+let homeReconnectDelay = HOME_RETRY_DELAY_MS;
+let homeReconnectTimer: number | undefined;
+
+function scheduleHomeReconnect(closeCode: number): void {
+  if (homeReconnectTimer !== undefined) return;
+  if (document.visibilityState !== "visible") return;
+  const delay = homeReconnectDelay;
+  homeReconnectDelay = Math.min(homeReconnectDelay * 2, 15_000);
+  homeReconnectTimer = window.setTimeout(() => {
+    homeReconnectTimer = undefined;
+    if (document.visibilityState !== "visible") return;
+    // Refresh authority first: an expired Access session must show sign-in, not
+    // a silent retry loop.
+    probeAccessThenReconnect(closeCode === 1006 || closeCode === 1001);
+  }, delay);
+}
+
+async function probeAccessThenReconnect(retryAnyway: boolean): Promise<void> {
+  const mode = await accessController.probe();
+  if (mode === "signed-out") {
+    accessSignedOut();
+    return;
+  }
+  if (mode === "protected") {
+    accessMode = "active";
+    homeAuthorityReady = true;
+    connectHome("now");
+    return;
+  }
+  if (mode === "sign-in-off") {
+    accessMode = "sign-in-off";
+    connectHome("now");
+    return;
+  }
+  // Still unknown: a network that is not up yet, or Access unreachable.
+  if (retryAnyway) scheduleHomeReconnect(1006);
 }
 
 function connectHome(replacement: HomeConnectionReplacement = "when-needed"): void {
@@ -709,6 +754,8 @@ function accessSessionRotated(): void {
 }
 
 function accessSignedOut(): void {
+  if (homeReconnectTimer !== undefined) window.clearTimeout(homeReconnectTimer);
+  homeReconnectTimer = undefined;
   accessController.close();
   cancelAccessProbe();
   terminalPage?.destroy();
@@ -933,7 +980,12 @@ const resumeHome = () => {
   if (homeReachability() !== "current") scheduleHomeCheck();
 };
 window.addEventListener("offline", () => homeResumeTracker.markNonForeground());
-window.addEventListener("online", resumeHome);
+window.addEventListener("online", () => {
+  homeReconnectDelay = HOME_RETRY_DELAY_MS;
+  if (homeReconnectTimer !== undefined) window.clearTimeout(homeReconnectTimer);
+  homeReconnectTimer = undefined;
+  resumeHome();
+});
 window.addEventListener("pagehide", () => homeResumeTracker.markNonForeground());
 window.addEventListener("pageshow", resumeHome);
 closeTerminalWhileCached(window, () => {
