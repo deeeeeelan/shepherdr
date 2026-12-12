@@ -3003,3 +3003,44 @@ button.terminal-row:hover {
   font-size: 0.75rem;
   opacity: 0.7;
 }
+
+/* Fetching an older page: three dots, nothing more. */
+.chat-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0.35rem 0;
+  font-size: 0.7rem;
+  opacity: 0.7;
+}
+
+.chat-loading-dot {
+  width: 0.3rem;
+  height: 0.3rem;
+  border-radius: 50%;
+  background: currentColor;
+  animation: chat-loading-pulse 900ms ease-in-out infinite;
+}
+
+.chat-loading-dot:nth-child(2) {
+  animation-delay: 150ms;
+}
+
+.chat-loading-dot:nth-child(3) {
+  animation-delay: 300ms;
+}
+
+.chat-loading-text {
+  margin-left: 0.4rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+@keyframes chat-loading-pulse {
+  0%, 100% { opacity: 0.25; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-1px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-loading-dot { animation: none; opacity: 0.6; }
+}

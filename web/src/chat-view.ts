@@ -114,6 +114,7 @@ export class ChatPage {
   #resultsShown = false;
   #toLatest: HTMLButtonElement | undefined;
   #compactAction: HTMLButtonElement | undefined;
+  #loading: HTMLElement | undefined;
   #start = 0;
   #hasMore = true;
   #loadingEarlier = false;
@@ -152,7 +153,12 @@ export class ChatPage {
     this.#list.append(this.#empty);
     const surface = element("div", "chat-surface");
     if (options.subtitle) surface.append(element("p", "chat-subtitle", options.subtitle));
-    surface.append(this.#list);
+    this.#loading = element("div", "chat-loading");
+    this.#loading.hidden = true;
+    this.#loading.setAttribute("role", "status");
+    this.#loading.setAttribute("aria-live", "polite");
+    this.#loading.append(element("span", "chat-loading-dot"), element("span", "chat-loading-dot"), element("span", "chat-loading-dot"), element("span", "chat-loading-text", "loading earlier"));
+    surface.append(this.#loading, this.#list);
     this.#toLatest = action("", () => this.#scrollToLatest(), "chat-to-bottom");
     this.#toLatest.hidden = true;
     surface.append(this.#toLatest);
@@ -186,7 +192,9 @@ export class ChatPage {
   // #loadTail opens a transcript at its newest page, so a long conversation with
   // images does not load or render at once.
   async #loadTail(): Promise<void> {
+    if (this.#loading) this.#loading.hidden = false;
     const page = await fetchChatPage(this.#target, { limit: pageSize });
+    if (this.#loading) this.#loading.hidden = true;
     if (!page) {
       this.#status.textContent = "waiting";
       return;
@@ -219,10 +227,14 @@ export class ChatPage {
   async #loadEarlier(): Promise<void> {
     if (this.#loadingEarlier || !this.#hasMore || this.#start <= 0) return;
     this.#loadingEarlier = true;
+    if (this.#loading) this.#loading.hidden = false;
     const before = this.#start;
     const page = await fetchChatPage(this.#target, { before, limit: pageSize });
-    this.#loadingEarlier = false;
-    if (!page) return;
+    if (!page) {
+      this.#loadingEarlier = false;
+      if (this.#loading) this.#loading.hidden = true;
+      return;
+    }
     const height = this.#list.scrollHeight;
     const unseenBefore = this.#unseen;
     const merged = mergeChatMessages(page.messages, this.#messages);
@@ -235,6 +247,8 @@ export class ChatPage {
     // Older messages are already read: they must not raise the new counter.
     this.#unseen = unseenBefore;
     this.#list.scrollTop += this.#list.scrollHeight - height;
+    this.#loadingEarlier = false;
+    if (this.#loading) this.#loading.hidden = true;
     this.#updateLatestAction();
   }
 
