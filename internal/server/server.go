@@ -519,7 +519,18 @@ func (s *Server) asset(writer http.ResponseWriter, request *http.Request) {
 	if contentType != "" {
 		writer.Header().Set("Content-Type", contentType)
 	}
-	writer.Header().Set("Cache-Control", "no-cache")
+	// The app shell names its own build in the asset URLs, so a new deploy is a
+	// new URL and no cache anywhere can answer with the old bundle.
+	if name == "index.html" && s.buildID != "" {
+		stamped := "?v=" + s.buildID
+		data = bytes.ReplaceAll(data, []byte("src=\"/app.js\""), []byte("src=\"/app.js"+stamped+"\""))
+		data = bytes.ReplaceAll(data, []byte("href=\"/app.css\""), []byte("href=\"/app.css"+stamped+"\""))
+	}
+	cacheControl := "no-cache"
+	if name == "index.html" {
+		cacheControl = "no-store"
+	}
+	writer.Header().Set("Cache-Control", cacheControl)
 	_, _ = writer.Write(data)
 }
 
