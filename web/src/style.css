@@ -1,3 +1,7 @@
+@import "@xterm/xterm/css/xterm.css";
+@import "./terminal-reader.css";
+@import "./terminal-keys.css";
+
 :root {
   /* Material light palette. Roles follow Material 3 naming where it exists. */
   --paper: #fafafa;
