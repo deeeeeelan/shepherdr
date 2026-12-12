@@ -11,6 +11,24 @@ import {
 } from "./chat-model";
 import { looksLikeHtml, renderMarkdown } from "./chat-markdown";
 
+const resultsPreferenceKey = "shepherdr.chat.results";
+
+function readResultsShown(): boolean {
+  try {
+    return window.localStorage.getItem(resultsPreferenceKey) === "shown";
+  } catch {
+    return false;
+  }
+}
+
+function rememberResultsShown(shown: boolean): void {
+  try {
+    window.localStorage.setItem(resultsPreferenceKey, shown ? "shown" : "hidden");
+  } catch {
+    // A browser that refuses storage keeps the choice for this page only.
+  }
+}
+
 interface ChatPageOptions {
   title: string;
   subtitle?: string;
@@ -86,6 +104,8 @@ export class ChatPage {
   #send: HTMLButtonElement | undefined;
   #sendNote: HTMLElement | undefined;
   #modelAction: HTMLButtonElement | undefined;
+  #resultsAction: HTMLButtonElement | undefined;
+  #resultsShown = false;
   #modelSheet: HTMLElement | undefined;
   #target: ChatTarget;
   #agent: string | undefined;
@@ -118,10 +138,13 @@ export class ChatPage {
     if (options.subtitle) surface.append(element("p", "chat-subtitle", options.subtitle));
     surface.append(this.#list);
     const toolbar = element("div", "chat-toolbar");
-    toolbar.append(this.#modelAction);
+    this.#resultsShown = readResultsShown();
+    this.#resultsAction = action("", () => this.#toggleResults(), "chat-results-action");
+    this.#updateResultsAction();
+    toolbar.append(this.#modelAction, this.#resultsAction);
     surface.append(toolbar);
     surface.append(this.#mountComposer());
-    host.className = "chat-screen";
+    host.className = this.#resultsShown ? "chat-screen" : "chat-screen chat-results-hidden";
     host.replaceChildren(header, surface);
 
     this.#poller = new ChatPoller({
@@ -252,6 +275,20 @@ export class ChatPage {
     this.#model = model.id;
     this.#updateModelAction();
     this.#poller?.pollNow();
+  }
+
+  #toggleResults(): void {
+    this.#resultsShown = !this.#resultsShown;
+    rememberResultsShown(this.#resultsShown);
+    this.#host.classList.toggle("chat-results-hidden", !this.#resultsShown);
+    this.#updateResultsAction();
+  }
+
+  #updateResultsAction(): void {
+    if (!this.#resultsAction) return;
+    this.#resultsAction.textContent = this.#resultsShown ? "results: shown" : "results: hidden";
+    this.#resultsAction.setAttribute("aria-label", this.#resultsShown ? "Hide tool results" : "Show tool results");
+    this.#resultsAction.classList.toggle("chat-results-on", this.#resultsShown);
   }
 
   #updateModelAction(): void {

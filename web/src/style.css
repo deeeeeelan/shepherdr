@@ -2936,3 +2936,23 @@ button.terminal-row:hover {
   pointer-events: none;
   z-index: 5;
 }
+
+/* Tool results stay out of the transcript unless asked for. */
+.chat-results-hidden .chat-row.chat-tool,
+.chat-results-hidden .chat-result {
+  display: none;
+}
+
+.chat-results-action {
+  border: 1px solid rgb(0 0 0 / 14%);
+  border-radius: 0.9rem;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.7rem;
+  background: #fff;
+  opacity: 0.75;
+}
+
+.chat-results-on {
+  opacity: 1;
+  background: rgb(31 111 235 / 10%);
+}
