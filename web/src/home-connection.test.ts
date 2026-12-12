@@ -8,6 +8,7 @@ import {
   HOME_RECOVERY_LIMIT_MS,
   HOME_RETRY_DELAY_MS,
   HOME_STALE_AFTER_MS,
+  homeCheckDueAfter,
   homeConnectionAllowed,
   homeReachability,
   maintainHomeConnection,
@@ -403,4 +404,15 @@ test("a valid frame immediately restores current evidence and keeps its socket",
   assert.equal(outcome, "waiting");
   assert.equal(created, 1);
   assert.equal(socket.closes, 0);
+});
+
+test("a resumed tab retries a refused connection, but a signed-out browser does not", () => {
+  assert.equal(homeCheckDueAfter("stopped", "active"), true);
+  assert.equal(homeCheckDueAfter("stopped", "checking"), true);
+  assert.equal(homeCheckDueAfter("stopped", "sign-in-off"), true);
+  assert.equal(homeCheckDueAfter("stopped", "signed-out"), false);
+  assert.equal(homeCheckDueAfter("stopped", "trust"), false);
+  assert.equal(homeCheckDueAfter("waiting", "active"), false);
+  assert.equal(homeCheckDueAfter("connected", "active"), false);
+  assert.equal(homeCheckDueAfter("replaced", "active"), false);
 });

@@ -60,6 +60,8 @@ interface HomeViewActions {
   onFocusPane: (paneID: string) => void;
   onFocusWorkspace?: (workspaceID: string) => void;
   onOpen: (entry: TerminalEntry) => void;
+  // onChat opens an agent's transcript from its Home row.
+  onChat?: (entry: TerminalEntry) => void;
   onOpenCreated: (target: TerminalActionTarget, herdr: Herdr) => void;
   onNotifications?: () => void;
   onShared?: () => void;
@@ -312,6 +314,7 @@ export class HomeView {
   readonly #tabPickerRows = new Map<string, WorkspacePickerRowNodes>();
   readonly #workspaceMenus = new Map<string, WorkspaceMenuNodes>();
   readonly #terminalMenus = new Map<string, WorkspaceMenuNodes>();
+  readonly #chatActions = new Map<string, HTMLButtonElement>();
   // tabMenus holds split tab rows' menus by tabRowKey.
   readonly #tabMenus = new Map<string, WorkspaceMenuNodes>();
   readonly #workspaceValues = new Map<string, Workspace>();
@@ -1547,13 +1550,39 @@ export class HomeView {
     tabRow = false,
   ): HTMLElement {
     const renamesTab = tabRow && entry.workspace.actions.includes("rename_tab");
-    if (!managementAvailable ||
-      (entry.terminal.actions.length === 0 && !renamesTab && (!includeWorkspace || entry.workspace.actions.length === 0))) return primary;
+    const hasMenu = managementAvailable &&
+      (entry.terminal.actions.length > 0 || renamesTab || (includeWorkspace && entry.workspace.actions.length > 0));
+    const chat = this.#actions.onChat !== undefined && entry.terminal.agent !== undefined
+      ? this.#chatAction(entry)
+      : undefined;
+    if (!hasMenu && !chat) return primary;
     const nodes = this.#terminalMenu(entry.terminal.pane_id);
-    this.#updateTerminalMenu(nodes, entry, includeWorkspace, menuName, renamesTab);
-    setClass(nodes.menuRoot, "workspace-menu terminal-menu");
-    reconcileChildren(nodes.container, [primary, nodes.menuRoot]);
+    const children: Node[] = [primary];
+    if (chat) children.push(chat);
+    if (hasMenu) {
+      this.#updateTerminalMenu(nodes, entry, includeWorkspace, menuName, renamesTab);
+      setClass(nodes.menuRoot, "workspace-menu terminal-menu");
+      children.push(nodes.menuRoot);
+    }
+    setClass(nodes.container, chat ? "terminal-entry" : "workspace-action-row");
+    reconcileChildren(nodes.container, children);
     return nodes.container;
+  }
+
+  #chatAction(entry: TerminalEntry): HTMLButtonElement {
+    const existing = this.#chatActions.get(entry.terminal.pane_id);
+    if (existing) {
+      existing.hidden = false;
+      return existing;
+    }
+    const button = this.#button("Chat", () => {
+      const current = this.#entries.get(entry.terminal.pane_id);
+      if (current) this.#actions.onChat?.(current);
+    });
+    button.className = "terminal-chat";
+    button.setAttribute("aria-label", `Chat with ${entry.terminal.title}`);
+    this.#chatActions.set(entry.terminal.pane_id, button);
+    return button;
   }
 
   #terminalMenu(paneID: string): WorkspaceMenuNodes {

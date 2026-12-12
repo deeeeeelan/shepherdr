@@ -373,6 +373,24 @@ func (c *Client) SendKeys(ctx context.Context, paneID, key string) error {
 	}{paneID, []string{key}}, expectMutationResult("ok"))
 }
 
+// Prompt submits text as a prompt to the agent in paneID. Herdr owns how the
+// prompt reaches the program; Shepherdr sends no keystrokes of its own.
+func (c *Client) Prompt(ctx context.Context, paneID, text string) error {
+	if paneID == "" || text == "" {
+		return &MutationError{Err: errors.New("prompt target or text is empty")}
+	}
+	return c.mutate(ctx, "agent-prompt", "agent.prompt", struct {
+		Target string `json:"target"`
+		Text   string `json:"text"`
+	}{paneID, text}, func(raw json.RawMessage) error {
+		if len(raw) == 0 {
+			return nil
+		}
+		var fields map[string]json.RawMessage
+		return json.Unmarshal(raw, &fields)
+	})
+}
+
 func validatePaneInfoMutation(raw json.RawMessage) error {
 	_, err := decodePaneInfoMutation(raw)
 	return err

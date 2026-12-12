@@ -27,6 +27,8 @@ export interface TerminalPageTarget {
 
 interface TerminalPageOptions {
   onHome(): void;
+  // onChat opens this terminal's transcript as chat.
+  onChat?(): void;
   onNotifications?(): void;
   onShared?(): void;
   // shared is the shared files list when the page opens, if one has
@@ -150,6 +152,7 @@ export class TerminalPage {
     this.#controlAction.hidden = true;
     const settings = settingsAction(document, () => options.onNotifications?.(), "terminal-notifications");
     header.append(action("Home", options.onHome, "terminal-home"), title);
+    if (options.onChat) header.append(action("Chat", options.onChat, "terminal-chat-action"));
     if (options.onShared) {
       const openShared = options.onShared;
       this.#sharedAction = new SharedFilesAction(document, openShared, "terminal-shared", "Shared files from this terminal");

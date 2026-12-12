@@ -314,6 +314,10 @@ func run() error {
 	}
 	observeHerdrs(tuiProjector, coreProjector, notificationManager, uploadManager, coreUploadManager)
 	application := server.New(assets, tuiProjector, coreProjector, terminal, actionClient)
+	application.SetHome(homeFolder)
+	if actionClient != nil {
+		application.SetChatPrompter(actionClient)
+	}
 	application.SetFileUploads(uploadManager, uploadLimit)
 	application.SetBodyLimits(requestBodyTime, uploadMinRate)
 	if coreTerminal != nil {

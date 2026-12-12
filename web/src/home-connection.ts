@@ -151,6 +151,16 @@ export function maintainHomeConnection<T extends HomeConnectionHandle>(
   return active ? "replaced" : "connected";
 }
 
+// homeCheckDueAfter reports whether a failed or refused socket attempt should be
+// retried on a timer. A signed-out browser waits for a person, not a timer.
+export function homeCheckDueAfter(
+  maintenance: HomeConnectionMaintenance,
+  accessMode: HomeAccessMode,
+): boolean {
+  if (maintenance === "waiting" || maintenance === "connected" || maintenance === "replaced") return false;
+  return accessMode !== "signed-out" && accessMode !== "trust";
+}
+
 export function refreshHomeConnectionView(homeActive: boolean, renderHome: () => void): void {
   if (homeActive) renderHome();
 }

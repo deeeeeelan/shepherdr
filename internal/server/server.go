@@ -47,7 +47,14 @@ type Server struct {
 	uploadMinRate    int64
 	signInOff        bool
 	signInOffOrigins map[string]string
+	home             string
+	chatPrompter     chatPrompter
 	upgrader         websocket.Upgrader
+}
+
+// SetHome names the account home the chat view reads agent sessions from.
+func (s *Server) SetHome(home string) {
+	s.home = home
 }
 
 func (s *Server) SetNotifications(manager *notifications.Manager) {
@@ -132,6 +139,8 @@ func (s *Server) Handler() http.Handler {
 			mux.HandleFunc("POST /api/terminal/files", s.terminalFileSend)
 		}
 	}
+	mux.HandleFunc("GET /api/chat", s.boundChatMessages)
+	mux.HandleFunc("POST /api/chat/send", s.chatSend)
 	if s.shares != nil {
 		mux.HandleFunc("GET /api/shared/{id}", s.sharedFileResponse)
 		mux.HandleFunc("POST /api/shared/delete", s.sharedDelete)

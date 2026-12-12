@@ -9,6 +9,7 @@ import {
   maintainHomeConnection,
   nextHomeCheckDelay,
   refreshHomeConnectionView,
+  homeCheckDueAfter,
   resumeHomeConnection,
   type HomeAccessMode,
   type HomeConnectionReplacement,
@@ -38,6 +39,8 @@ import {
 } from "./home-model";
 import { parseCompleteHomeState } from "./home-parser";
 import { closeTerminalWhileCached, TerminalPage } from "./terminal-page";
+import { ChatPage } from "./chat-view";
+import { chatHash, parseChatRoute, type ChatRoute } from "./chat-route";
 import type { ReaderDraft } from "./terminal/reader-view";
 import { parseTerminalRoute, returningToHome, terminalHash, terminalRouteOutcome, type TerminalRoute } from "./terminal-route";
 import { WorkspaceActionsClient } from "./workspace-actions";
@@ -133,6 +136,7 @@ let publishedStateSignature = "";
 let renderedTerminalPane: string | undefined;
 let renderedTerminalHerdr: TerminalRoute["herdr"] | undefined;
 let terminalPage: TerminalPage | undefined;
+let chatPage: ChatPage | undefined;
 type AppAccessMode = HomeAccessMode;
 let trustRoute = hasInvitationFragment(window.location.hash);
 let trustToken = invitationToken(window.location.hash);
@@ -163,6 +167,7 @@ const homeView = new HomeView(app, {
     lastFocusedHomeWorkspace = workspaceID;
   },
   onOpen: openTerminal,
+  onChat: openChat,
   onOpenCreated: openCreatedTerminal,
   onNotifications: () => notifications.openSettings(),
   onShared: () => openSharedFiles(),
@@ -275,7 +280,9 @@ function connectHome(replacement: HomeConnectionReplacement = "when-needed"): vo
     replacement,
     homeConnectionAllowed(accessMode, homeAuthorityReady),
   );
-  if (maintenance === "waiting") scheduleHomeCheck();
+  // A refused attempt ("stopped") must still wake up. Without a timer here the
+  // page stays Offline until a reload, which is what a resumed tab showed.
+  if (maintenance === "waiting" || homeCheckDueAfter(maintenance, accessMode)) scheduleHomeCheck();
 }
 
 function probeAccess(): void {
@@ -527,6 +534,12 @@ function render(): void {
     accessController.renderChecking(app);
     return;
   }
+  const chatRoute = parseChatRoute(window.location.hash);
+  if (chatRoute) {
+    renderChatPage(chatRoute);
+    return;
+  }
+  closeChatPage();
   if (parseSharedRoute(window.location.hash)) {
     renderSharedPage();
     return;
@@ -554,6 +567,35 @@ function render(): void {
   } else {
     renderHome();
   }
+}
+
+function closeChatPage(): void {
+  chatPage?.destroy();
+  chatPage = undefined;
+}
+
+function renderChatPage(route: ChatRoute): void {
+  const herdr = route.herdr === "core" ? "core" : "tui";
+  const entry = findTerminal(sides[herdr].home, route.paneID);
+  const title = entry?.terminal.title ?? "Chat";
+  const terminalID = route.terminalID ?? entry?.terminal.terminal_id;
+  if (!terminalID) {
+    window.location.hash = "";
+    return;
+  }
+  if (chatPage?.herdr === herdr && chatPage.paneID === route.paneID && chatPage.terminalID === terminalID) {
+    chatPage.updateTarget(title);
+    return;
+  }
+  terminalPage?.destroy();
+  terminalPage = undefined;
+  closeChatPage();
+  chatPage = new ChatPage(app, { herdr, paneID: route.paneID, terminalID }, {
+    title,
+    ...(entry?.terminal.agent?.status ? { subtitle: entry.terminal.agent.status } : {}),
+    onHome: () => { window.location.hash = ""; },
+    onTerminal: () => { window.location.hash = terminalHash(herdr, route.paneID, terminalID); },
+  });
 }
 
 function renderHome(): void {
@@ -728,6 +770,10 @@ function restoreAllTerminalsPlace(place: HomePlace): void {
   restoreHomePlace = true;
 }
 
+function openChat(entry: TerminalEntry): void {
+  window.location.hash = chatHash(shownHerdr ?? "tui", entry.terminal.pane_id, entry.terminal.terminal_id);
+}
+
 function openTerminal(entry: TerminalEntry): void {
   if (shownHerdr === undefined || !liveActionsAvailable()) return;
   homeScroll = window.scrollY;
@@ -799,6 +845,8 @@ function renderTerminal(route: TerminalRoute): void {
   askingTerminal = undefined;
   const draft = drafts.get(draftKey(exact));
   drafts.delete(draftKey(exact));
+  chatPage?.destroy();
+  chatPage = undefined;
   terminalPage = new TerminalPage(app, {
     agentStatus: entry.terminal.agent?.status,
     herdr,
@@ -808,6 +856,7 @@ function renderTerminal(route: TerminalRoute): void {
     workspaceID: entry.workspace.id,
   }, {
     onHome: leaveTerminal,
+    onChat: () => { window.location.hash = chatHash(herdr, paneID, entry.terminal.terminal_id); },
     onNotifications: () => notifications.openSettings(),
     onShared: () => openSharedFiles(exact),
     ...(sharedFiles ? { shared: sharedFiles } : {}),
@@ -865,6 +914,9 @@ const resumeHome = () => {
     renderHome,
     () => connectHome(replacement),
   );
+  // A resumed tab keeps its own timer: the one it had may have fired while the
+  // page was frozen, and a stalled probe would leave nothing scheduled.
+  if (homeReachability() !== "current") scheduleHomeCheck();
 };
 window.addEventListener("offline", () => homeResumeTracker.markNonForeground());
 window.addEventListener("online", resumeHome);

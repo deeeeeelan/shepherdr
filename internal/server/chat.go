@@ -1,0 +1,196 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strconv"
+
+	"github.com/luiscleto/shepherdr/internal/chat"
+	"github.com/luiscleto/shepherdr/internal/herdr"
+)
+
+// chatResponse is one poll of an agent transcript.
+type chatResponse struct {
+	Source   string         `json:"source"`
+	Session  string         `json:"session,omitempty"`
+	Agent    string         `json:"agent,omitempty"`
+	Cursor   int64          `json:"cursor"`
+	Messages []chat.Message `json:"messages"`
+	Reason   string         `json:"reason,omitempty"`
+}
+
+// maxPromptBytes bounds one prompt from the chat composer.
+const maxPromptBytes = 16 << 10
+
+// chatPrompter submits a prompt to the agent in a pane.
+type chatPrompter interface {
+	Prompt(ctx context.Context, paneID, text string) error
+}
+
+// SetChatPrompter offers the chat composer a way to send. Only the Herdr TUI
+// client is wired; without it the chat view stays read-only.
+func (s *Server) SetChatPrompter(prompter chatPrompter) {
+	s.chatPrompter = prompter
+}
+
+type chatSendRequest struct {
+	Herdr string `json:"herdr"`
+	Pane  string `json:"pane"`
+	Text  string `json:"text"`
+}
+
+// chatSend submits one prompt to the agent in a pane.
+func (s *Server) chatSend(writer http.ResponseWriter, request *http.Request) {
+	if s.chatPrompter == nil {
+		writeChatError(writer, http.StatusBadRequest, "Sending needs the Herdr TUI")
+		return
+	}
+	var body chatSendRequest
+	decoder := json.NewDecoder(http.MaxBytesReader(writer, request.Body, maxPromptBytes<<1))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil {
+		writeChatError(writer, http.StatusBadRequest, "Prompt must be JSON with herdr, pane and text")
+		return
+	}
+	if body.Herdr != "" && body.Herdr != "tui" {
+		writeChatError(writer, http.StatusBadRequest, "Sending needs the Herdr TUI")
+		return
+	}
+	if !validTerminalIdentity(body.Pane) {
+		writeChatError(writer, http.StatusBadRequest, "pane must be named")
+		return
+	}
+	if body.Text == "" || len(body.Text) > maxPromptBytes {
+		writeChatError(writer, http.StatusBadRequest, "text must be 1 to 16384 bytes")
+		return
+	}
+	if err := withCommitAuthority(request, func() error {
+		return s.chatPrompter.Prompt(request.Context(), body.Pane, body.Text)
+	}); err != nil {
+		writeChatError(writer, http.StatusConflict, "Herdr refused the prompt: "+err.Error())
+		return
+	}
+	writeChatJSON(writer, http.StatusOK, map[string]string{"status": "sent"})
+}
+
+// chatMessages serves a pane's agent transcript as chat messages. The client
+// polls with the last cursor; a growing file yields each message once.
+func (s *Server) chatMessages(writer http.ResponseWriter, request *http.Request) {
+	state, ok := s.chatState(request.URL.Query().Get("herdr"))
+	if !ok {
+		writeChatError(writer, http.StatusNotFound, "Terminal unavailable")
+		return
+	}
+	pane := request.URL.Query().Get("pane")
+	terminal := request.URL.Query().Get("terminal")
+	if !validTerminalIdentity(pane) || !validTerminalIdentity(terminal) {
+		writeChatError(writer, http.StatusBadRequest, "pane and terminal must be named")
+		return
+	}
+	after := int64(0)
+	if raw := request.URL.Query().Get("after"); raw != "" {
+		parsed, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || parsed < 0 {
+			writeChatError(writer, http.StatusBadRequest, "after must be a byte offset")
+			return
+		}
+		after = parsed
+	}
+	agent, session, ok := agentSession(state, pane, terminal)
+	if !ok {
+		writeChatJSON(writer, http.StatusOK, chatResponse{Reason: "no agent session", Cursor: after, Messages: []chat.Message{}})
+		return
+	}
+	path, err := chat.Locate(s.home, session.Kind, session.Value)
+	if err != nil {
+		writeChatJSON(writer, http.StatusOK, chatResponse{Reason: "unsupported session", Agent: agent, Cursor: after, Messages: []chat.Message{}})
+		return
+	}
+	messages, cursor, err := chat.Parse(path, after)
+	if err != nil {
+		writeChatError(writer, http.StatusInternalServerError, "Transcript unreadable")
+		return
+	}
+	if messages == nil {
+		messages = []chat.Message{}
+	}
+	writeChatJSON(writer, http.StatusOK, chatResponse{Source: "session", Agent: agent, Cursor: cursor, Messages: messages})
+}
+
+func (s *Server) chatState(name string) (herdr.State, bool) {
+	switch name {
+	case "tui", "":
+		if s.projector == nil {
+			return herdr.State{}, false
+		}
+		return s.projector.Current(), true
+	case "core":
+		if s.coreProjector == nil {
+			return herdr.State{}, false
+		}
+		return s.coreProjector.Current(), true
+	default:
+		return herdr.State{}, false
+	}
+}
+
+func agentSession(state herdr.State, pane, terminal string) (string, herdr.AgentSession, bool) {
+	if state.Connection != herdr.ConnectionLive || state.LastKnown {
+		return "", herdr.AgentSession{}, false
+	}
+	for _, agent := range state.Snapshot.Agents {
+		if agent.PaneID != pane || agent.TerminalID != terminal {
+			continue
+		}
+		if agent.AgentSession == nil {
+			return "", herdr.AgentSession{}, false
+		}
+		name := ""
+		if agent.Agent != nil {
+			name = *agent.Agent
+		}
+		return name, *agent.AgentSession, true
+	}
+	return "", herdr.AgentSession{}, false
+}
+
+func writeChatJSON(writer http.ResponseWriter, status int, value any) {
+	body, err := json.Marshal(value)
+	if err != nil {
+		http.Error(writer, "chat unavailable", http.StatusInternalServerError)
+		return
+	}
+	writer.Header().Set("Content-Type", "application/json")
+	writer.Header().Set("Cache-Control", "no-store")
+	writer.WriteHeader(status)
+	_, _ = writer.Write(body)
+}
+
+func writeChatError(writer http.ResponseWriter, status int, message string) {
+	writeChatJSON(writer, status, map[string]string{"error": message})
+}
+
+// boundChatMessages keeps the chat read behind the same session lease as other
+// protected reads, and commits nothing, because a poll changes no state.
+func (s *Server) boundChatMessages(writer http.ResponseWriter, request *http.Request) {
+	request, lease, ok := s.bindAccessRequest(request)
+	if !ok {
+		writeAccessError(writer, http.StatusUnauthorized, "Sign in again.")
+		return
+	}
+	if lease == nil {
+		s.chatMessages(writer, request)
+		return
+	}
+	defer lease.Close()
+	defer cleanupBoundRequest(request)
+	capture := newBufferedResponse()
+	s.chatMessages(capture, request)
+	if err := withCommitAuthority(request, func() error {
+		capture.Commit(writer)
+		return nil
+	}); err != nil {
+		writeAccessError(writer, http.StatusUnauthorized, "Sign in again.")
+	}
+}

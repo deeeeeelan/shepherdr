@@ -1,0 +1,230 @@
+import type { Herdr } from "./home-model";
+
+// ChatBlock mirrors internal/chat Block. The discriminant is the wire `kind`.
+export type ChatBlock =
+  | { kind: "text"; text: string }
+  | { kind: "thinking"; text: string }
+  | { kind: "tool_call"; name: string; args: Record<string, unknown> }
+  | { kind: "tool_result"; text: string }
+  | { kind: "image"; image: string };
+
+export type ChatRole = "user" | "assistant" | "tool" | "system";
+
+export interface ChatMessage {
+  id: string;
+  role: ChatRole;
+  at: string;
+  cost?: number;
+  model?: string;
+  blocks: ChatBlock[];
+}
+
+export interface ChatPoll {
+  agent?: string;
+  cursor: number;
+  messages: ChatMessage[];
+  reason?: string;
+}
+
+export interface ChatTarget {
+  herdr: Herdr | "unknown";
+  paneID: string;
+  terminalID: string;
+}
+
+const pollInterval = 2000;
+
+export function chatRequestURL(target: ChatTarget, after: number): string {
+  const parameters = new URLSearchParams({
+    herdr: target.herdr === "core" ? "core" : "tui",
+    pane: target.paneID,
+    terminal: target.terminalID,
+    after: String(after),
+  });
+  return `/api/chat?${parameters.toString()}`;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseBlocks(value: unknown): ChatBlock[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const blocks: ChatBlock[] = [];
+  for (const raw of value) {
+    if (!isRecord(raw) || typeof raw.kind !== "string") return undefined;
+    switch (raw.kind) {
+      case "text":
+        if (typeof raw.text === "string") blocks.push({ kind: "text", text: raw.text });
+        break;
+      case "thinking":
+        if (typeof raw.text === "string") blocks.push({ kind: "thinking", text: raw.text });
+        break;
+      case "tool_call": {
+        const name = typeof raw.name === "string" ? raw.name : "";
+        const args = isRecord(raw.args) ? raw.args : {};
+        blocks.push({ kind: "tool_call", name, args });
+        break;
+      }
+      case "tool_result":
+        if (typeof raw.text === "string") blocks.push({ kind: "tool_result", text: raw.text });
+        break;
+      case "image":
+        if (typeof raw.image === "string") blocks.push({ kind: "image", image: raw.image });
+        break;
+      default:
+        break;
+    }
+  }
+  return blocks;
+}
+
+function parseMessage(value: unknown): ChatMessage | undefined {
+  if (!isRecord(value)) return undefined;
+  const { id, role, at } = value;
+  if (typeof id !== "string" || typeof at !== "string") return undefined;
+  if (role !== "user" && role !== "assistant" && role !== "tool" && role !== "system") return undefined;
+  const blocks = parseBlocks(value.blocks);
+  if (blocks === undefined) return undefined;
+  const message: ChatMessage = { id, role, at, blocks };
+  if (typeof value.cost === "number") message.cost = value.cost;
+  if (typeof value.model === "string") message.model = value.model;
+  return message;
+}
+
+// parseChatPoll validates one poll. Transports are the boundary: everything
+// past this point is trusted shape.
+export function parseChatPoll(value: unknown): ChatPoll | undefined {
+  if (!isRecord(value) || typeof value.cursor !== "number" || !Array.isArray(value.messages)) return undefined;
+  const messages: ChatMessage[] = [];
+  for (const raw of value.messages) {
+    const message = parseMessage(raw);
+    if (message) messages.push(message);
+  }
+  const poll: ChatPoll = { cursor: value.cursor, messages };
+  if (typeof value.agent === "string") poll.agent = value.agent;
+  if (typeof value.reason === "string") poll.reason = value.reason;
+  return poll;
+}
+
+export function mergeChatMessages(current: readonly ChatMessage[], incoming: readonly ChatMessage[]): ChatMessage[] {
+  if (incoming.length === 0) return current as ChatMessage[];
+  const seen = new Set(current.map((message) => message.id));
+  const merged = [...current];
+  for (const message of incoming) {
+    if (seen.has(message.id)) continue;
+    seen.add(message.id);
+    merged.push(message);
+  }
+  return merged;
+}
+
+export interface ChatSendResult {
+  ok: boolean;
+  error?: string;
+}
+
+// sendChatPrompt submits text to the agent in a pane. Herdr delivers it; the
+// browser sends no keystrokes.
+export async function sendChatPrompt(target: ChatTarget, text: string): Promise<ChatSendResult> {
+  try {
+    const response = await fetch("/api/chat/send", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        herdr: target.herdr === "core" ? "core" : "tui",
+        pane: target.paneID,
+        text,
+      }),
+    });
+    if (response.ok) return { ok: true };
+    let message = "Send failed.";
+    try {
+      const body: unknown = await response.json();
+      if (isRecord(body) && typeof body.error === "string") message = body.error;
+    } catch {
+      // Keep the generic message.
+    }
+    return { ok: false, error: message };
+  } catch {
+    return { ok: false, error: "Send failed: offline." };
+  }
+}
+
+export interface ChatPollerOptions {
+  target: ChatTarget;
+  onMessages(messages: ChatMessage[], poll: ChatPoll): void;
+  onStatus(status: "live" | "waiting"): void;
+}
+
+// ChatPoller owns the poll loop and cursor. Polling survives the background tab
+// freeze that drops the terminal WebSocket.
+export class ChatPoller {
+  #options: ChatPollerOptions;
+  #cursor = 0;
+  #timer: number | undefined;
+  #stopped = true;
+  #inFlight = false;
+
+  constructor(options: ChatPollerOptions) {
+    this.#options = options;
+  }
+
+  start(): void {
+    if (!this.#stopped) return;
+    this.#stopped = false;
+    void this.#poll();
+  }
+
+  stop(): void {
+    this.#stopped = true;
+    if (this.#timer !== undefined) window.clearTimeout(this.#timer);
+    this.#timer = undefined;
+  }
+
+  get cursor(): number {
+    return this.#cursor;
+  }
+
+  // pollNow asks for the next batch without waiting for the interval.
+  pollNow(): void {
+    if (this.#stopped) return;
+    if (this.#timer !== undefined) window.clearTimeout(this.#timer);
+    this.#timer = undefined;
+    void this.#poll();
+  }
+
+  async #poll(): Promise<void> {
+    if (this.#stopped || this.#inFlight) return;
+    this.#inFlight = true;
+    try {
+      const response = await fetch(chatRequestURL(this.#options.target, this.#cursor), {
+        headers: { accept: "application/json" },
+        credentials: "same-origin",
+      });
+      if (!response.ok) {
+        this.#options.onStatus("waiting");
+        return;
+      }
+      const poll = parseChatPoll(await response.json());
+      if (!poll) {
+        this.#options.onStatus("waiting");
+        return;
+      }
+      this.#cursor = poll.cursor;
+      this.#options.onStatus("live");
+      this.#options.onMessages(poll.messages, poll);
+    } catch {
+      this.#options.onStatus("waiting");
+    } finally {
+      this.#inFlight = false;
+      this.#schedule();
+    }
+  }
+
+  #schedule(): void {
+    if (this.#stopped) return;
+    this.#timer = window.setTimeout(() => void this.#poll(), pollInterval);
+  }
+}
