@@ -3146,3 +3146,41 @@ button.terminal-row:hover {
   border-radius: 12px;
   box-shadow: var(--shadow-1);
 }
+
+/* One assistant turn: the work it did folded under a single layer. */
+.chat-work {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--tint);
+  padding: 0.35rem 0.5rem;
+}
+
+.chat-work > summary {
+  list-style: none;
+  cursor: pointer;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.74rem;
+  color: var(--ink-muted);
+  opacity: 0.85;
+  overflow-wrap: anywhere;
+}
+
+.chat-work-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.4rem;
+}
+
+/* Inside the fold, steps keep their own row but drop the outer bubble. */
+.chat-work-body .chat-row {
+  max-width: 100%;
+}
+
+.chat-work-body .chat-meta {
+  font-size: 0.65rem;
+}
+
+.chat-work > summary::-webkit-details-marker {
+  display: none;
+}

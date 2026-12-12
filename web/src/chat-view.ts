@@ -10,6 +10,7 @@ import {
   type ChatModel,
   type ChatTarget,
 } from "./chat-model";
+import { groupMessages, latestWorkLine, workSteps, type ChatGroup } from "./chat-group";
 import { looksLikeHtml, renderMarkdown } from "./chat-markdown";
 
 const verbosePreferenceKey = "shepherdr.chat.verbose";
@@ -121,6 +122,7 @@ export class ChatPage {
   #start = 0;
   #hasMore = true;
   #loadingEarlier = false;
+  #expandedTurns = new Set<string>();
   #unseen = 0;
   #modelSheet: HTMLElement | undefined;
   #target: ChatTarget;
@@ -160,7 +162,7 @@ export class ChatPage {
     this.#loading.hidden = true;
     this.#loading.setAttribute("role", "status");
     this.#loading.setAttribute("aria-live", "polite");
-    this.#loading.append(element("span", "chat-loading-dot"), element("span", "chat-loading-dot"), element("span", "chat-loading-dot"), element("span", "chat-loading-text", "loading earlier"));
+    this.#loading.append(element("span", "chat-loading-dot"), element("span", "chat-loading-dot"), element("span", "chat-loading-dot"), element("span", "chat-loading-text", "loading"));
     surface.append(this.#loading, this.#list);
     this.#toLatest = action("", () => this.#scrollToLatest(), "chat-to-bottom");
     this.#toLatest.hidden = true;
@@ -434,25 +436,60 @@ export class ChatPage {
     return list.scrollHeight - list.scrollTop - list.clientHeight < 120;
   }
 
+  // #renderNew rebuilds the list from groups. A turn's work folds into one
+  // layer, so a reply sits right under the message that asked for it.
   #renderNew(explicit?: ChatMessage[]): void {
     if (explicit) this.#messages = explicit;
-    const follow = this.#nearBottom();
-    for (; this.#renderedCount < this.#messages.length; this.#renderedCount += 1) {
-      const message = this.#messages[this.#renderedCount];
-      if (!message) continue;
-      this.#list.append(this.#renderMessage(message));
-      if (!follow && !this.#pinned) this.#unseen += 1;
+    const follow = this.#nearBottom() || this.#pinned;
+    const grown = this.#messages.length - this.#renderedCount;
+    const nodes: HTMLElement[] = [];
+    for (const group of groupMessages(this.#messages)) {
+      nodes.push(...this.#renderGroup(group));
     }
+    this.#list.replaceChildren(...(this.#empty.hidden ? nodes : [this.#empty, ...nodes]));
+    this.#renderedCount = this.#messages.length;
+    if (!follow && grown > 0) this.#unseen += grown;
     const current = [...this.#messages].reverse().find((message) => message.role === "assistant" && message.model);
     if (current?.model) this.#model = current.model;
     this.#updateModelAction();
-    if (follow || this.#pinned) {
+    if (follow) {
       this.#list.scrollTop = this.#list.scrollHeight;
       this.#pinned = false;
       this.#unseen = 0;
     }
     this.#updateLatestAction();
   }
+
+  #renderGroup(group: ChatGroup): HTMLElement[] {
+    if (group.kind === "message") return [this.#renderMessage(group.message)];
+    const nodes: HTMLElement[] = [];
+    if (group.work.length > 0) nodes.push(this.#renderWork(group));
+    if (group.reply) nodes.push(this.#renderMessage(group.reply));
+    return nodes;
+  }
+
+  // #renderWork is the collapsible layer between a prompt and its answer.
+  #renderWork(group: Extract<ChatGroup, { kind: "turn" }>): HTMLElement {
+    const steps = workSteps(group);
+    const latest = latestWorkLine(group);
+    const label = [steps > 0 ? `${steps} step${steps === 1 ? "" : "s"}` : "work", latest].filter(Boolean).join(" · ");
+    const open = this.#expandedTurns.has(group.key);
+    const details = element("details", "chat-work");
+    details.dataset.turn = group.key;
+    details.open = open;
+    details.addEventListener("toggle", () => {
+      if (details.open) this.#expandedTurns.add(group.key);
+      else this.#expandedTurns.delete(group.key);
+      summary.textContent = `${details.open ? "▾" : "▸"} ${label}`;
+    });
+    const summary = element("summary", undefined, `${open ? "▾" : "▸"} ${label}`);
+    details.append(summary);
+    const body = element("div", "chat-work-body");
+    for (const message of group.work) body.append(this.#renderMessage(message));
+    details.append(body);
+    return details;
+  }
+
 
   // #updateLatestAction shows "latest" only when the newest message is out of
   // view, and counts what arrived while the reader was away.
