@@ -9,19 +9,27 @@ import (
 	"net/http"
 )
 
-// assetBuildID identifies one build by its app.js bytes, so a browser can tell
-// a redeploy from a cached page.
+// assetBuildID identifies one build by the bytes it serves. Both bundle files
+// count, because a stylesheet-only deploy is still a new build.
 func assetBuildID(assets fs.FS) string {
 	if assets == nil {
 		return ""
 	}
-	file, err := assets.Open("app.js")
-	if err != nil {
-		return ""
-	}
-	defer file.Close()
 	hash := sha256.New()
-	if _, err := io.Copy(hash, file); err != nil {
+	read := 0
+	for _, name := range []string{"app.js", "app.css"} {
+		file, err := assets.Open(name)
+		if err != nil {
+			continue
+		}
+		if _, err := io.Copy(hash, file); err != nil {
+			file.Close()
+			return ""
+		}
+		file.Close()
+		read += 1
+	}
+	if read == 0 {
 		return ""
 	}
 	return hex.EncodeToString(hash.Sum(nil))[:16]
