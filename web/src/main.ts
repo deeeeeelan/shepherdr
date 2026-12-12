@@ -969,6 +969,17 @@ const buildWatch = new BuildWatch({
   onWait: showBuildNotice,
 });
 void buildWatch.start();
+
+// A build label a person can compare with /api/build. Without it, "am I on the
+// new deploy" has no answer on a phone.
+const buildLabel = element("span", "app-build");
+buildLabel.hidden = true;
+document.body.append(buildLabel);
+void fetchBuildId().then((id) => {
+  if (!id) return;
+  buildLabel.textContent = `build ${id}`;
+  buildLabel.hidden = false;
+});
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") void buildWatch.start();
 });

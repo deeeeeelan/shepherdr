@@ -56,6 +56,10 @@ export class BuildWatch {
     this.#options = options;
   }
 
+  get loaded(): string | undefined {
+    return this.#loaded;
+  }
+
   async start(): Promise<void> {
     this.#loaded = await this.#options.load();
     if (this.#timer !== undefined) window.clearInterval(this.#timer);

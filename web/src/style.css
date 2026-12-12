@@ -2924,3 +2924,15 @@ button.terminal-row:hover {
   font: inherit;
   font-weight: 600;
 }
+
+/* Which build this page runs, so a phone can compare with /api/build. */
+.app-build {
+  position: fixed;
+  right: 0.4rem;
+  bottom: calc(0.2rem + env(safe-area-inset-bottom));
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.6rem;
+  opacity: 0.35;
+  pointer-events: none;
+  z-index: 5;
+}
