@@ -106,7 +106,6 @@ export class ChatPage {
     header.append(action("Home", options.onHome, "terminal-home"), title);
     this.#modelAction = action("model", () => void this.#openModels(), "chat-model-action");
     this.#modelAction.hidden = true;
-    header.append(this.#modelAction);
     if (options.onTerminal) {
       header.append(action("Terminal", options.onTerminal, "chat-terminal-action"));
     }
@@ -118,6 +117,9 @@ export class ChatPage {
     const surface = element("div", "chat-surface");
     if (options.subtitle) surface.append(element("p", "chat-subtitle", options.subtitle));
     surface.append(this.#list);
+    const toolbar = element("div", "chat-toolbar");
+    toolbar.append(this.#modelAction);
+    surface.append(toolbar);
     surface.append(this.#mountComposer());
     host.className = "chat-screen";
     host.replaceChildren(header, surface);
@@ -257,7 +259,7 @@ export class ChatPage {
     const pi = this.#agent === "pi";
     this.#modelAction.hidden = !pi;
     if (!pi) return;
-    this.#modelAction.textContent = this.#model ?? "model";
+    this.#modelAction.textContent = `model: ${this.#model ?? "unknown"}`;
     this.#modelAction.setAttribute("aria-label", `Model: ${this.#model ?? "unknown"}. Switch model.`);
   }
 

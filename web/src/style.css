@@ -2805,13 +2805,23 @@ button.terminal-row:hover {
 }
 
 /* Model picker for pi panes. */
+.chat-toolbar {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.25rem 0.75rem 0;
+}
+
+.chat-toolbar:empty {
+  display: none;
+}
+
 .chat-model-action {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   padding: 0.25rem 0.55rem;
   border-radius: 0.9rem;
   border: 1px solid rgb(0 0 0 / 14%);
   background: #fff;
-  max-width: 8rem;
+  max-width: 14rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
