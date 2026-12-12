@@ -447,8 +447,15 @@ function terminalPaneFromHash(): string | undefined {
   return parseTerminalRoute(window.location.hash)?.paneID;
 }
 
+// routePageActive reports a page that is not Home. Resuming must not replace it
+// with Home; the route keeps its own page.
+function routePageActive(): boolean {
+  const hash = window.location.hash;
+  return parseChatRoute(hash) !== undefined || terminalPaneFromHash() !== undefined || parseSharedRoute(hash) !== undefined;
+}
+
 function homeInterfaceActive(): boolean {
-  return (accessMode === "active" || accessMode === "sign-in-off") && !terminalPaneFromHash() && !parseSharedRoute(window.location.hash);
+  return (accessMode === "active" || accessMode === "sign-in-off") && !routePageActive();
 }
 
 // sharedViewMessage is what this browser tells the server about the Shared
@@ -969,10 +976,11 @@ window.addEventListener("hashchange", () => {
 });
 const resumeHome = () => {
   const replacement = homeResumeTracker.resumeReplacement();
+  const onRoute = routePageActive();
   resumeHomeConnection(
     true,
     homeInterfaceActive(),
-    renderHome,
+    () => { if (onRoute) render(); else renderHome(); },
     () => connectHome(replacement),
   );
   // A resumed tab keeps its own timer: the one it had may have fired while the
