@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Window } from "happy-dom";
 
-import { looksLikeHtml, renderMarkdown } from "./chat-markdown";
+import { looksLikeHtml, renderMarkdown, splitRow } from "./chat-markdown";
 
 const window = new Window();
 const document = window.document as unknown as Document;
@@ -78,4 +78,18 @@ test("looksLikeHtml accepts markup and refuses comparisons", () => {
   assert.equal(looksLikeHtml("if a < b and c > d"), false);
   assert.equal(looksLikeHtml("plain words"), false);
   assert.equal(looksLikeHtml(""), false);
+});
+
+test("a pipe inside inline code does not split a cell", () => {
+  assert.deepEqual(splitRow("| a | `b | c` | d |"), ["a", "`b | c`", "d"]);
+  const markup = html("| col | note |\n| --- | --- |\n| x | raw `| --- |` pipes |\n");
+  const bodyCells = markup.match(/<tbody>[\s\S]*<\/tbody>/)?.[0] ?? "";
+  assert.equal((bodyCells.match(/<td>/g) ?? []).length, 2);
+  assert.match(bodyCells, /<code class="chat-inline">\| --- \|<\/code>/);
+});
+
+test("a row shorter than the header is padded to the header width", () => {
+  const markup = html("| a | b | c |\n| --- | --- | --- |\n| only |\n");
+  const bodyCells = markup.match(/<tbody>[\s\S]*<\/tbody>/)?.[0] ?? "";
+  assert.equal((bodyCells.match(/<td>/g) ?? []).length, 3);
 });

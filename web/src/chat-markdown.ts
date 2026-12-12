@@ -121,15 +121,44 @@ function isTableStart(lines: readonly string[], index: number): boolean {
   return /^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(separator) && separator.includes("-");
 }
 
+// splitRow splits a table row on pipes that are not inside an inline code span,
+// so a cell holding `| --- |` stays one cell.
+export function splitRow(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+  const cells: string[] = [];
+  let cell = "";
+  let inCode = false;
+  for (const character of trimmed) {
+    if (character === "`") {
+      inCode = !inCode;
+      cell += character;
+      continue;
+    }
+    if (character === "|" && !inCode) {
+      cells.push(cell.trim());
+      cell = "";
+      continue;
+    }
+    cell += character;
+  }
+  cells.push(cell.trim());
+  return cells;
+}
+
 function tableNode(lines: readonly string[], index: number, document: Document): { node: HTMLElement; next: number } {
-  const cells = (line: string): string[] =>
-    line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+  const header = splitRow(lines[index] ?? "");
+  const cells = (line: string): string[] => {
+    const row = splitRow(line);
+    // A short or overlong row still lines up with the header.
+    while (row.length < header.length) row.push("");
+    return row.slice(0, header.length);
+  };
 
   const table = document.createElement("table");
   table.className = "chat-table";
   const head = document.createElement("thead");
   const headRow = document.createElement("tr");
-  for (const value of cells(lines[index] ?? "")) {
+  for (const value of header) {
     const cell = document.createElement("th");
     appendInline(cell, value, document);
     headRow.append(cell);
