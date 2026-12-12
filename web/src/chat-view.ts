@@ -357,7 +357,7 @@ export class ChatPage {
 
   #updateResultsAction(): void {
     if (!this.#resultsAction) return;
-    this.#resultsAction.textContent = this.#resultsShown ? "verbose: shown" : "verbose: hidden";
+    this.#resultsAction.textContent = this.#resultsShown ? "verbose: on" : "verbose: off";
     this.#resultsAction.setAttribute("aria-label", this.#resultsShown ? "Hide tool results and images" : "Show tool results and images");
     this.#resultsAction.classList.toggle("chat-results-on", this.#resultsShown);
   }
@@ -377,7 +377,7 @@ export class ChatPage {
     if (!this.#modelAction) return;
     this.#modelAction.hidden = !pi;
     if (!pi) return;
-    this.#modelAction.textContent = `model: ${this.#model ?? "unknown"}`;
+    this.#modelAction.textContent = this.#model ?? "model";
     this.#modelAction.setAttribute("aria-label", `Model: ${this.#model ?? "unknown"}. Switch model.`);
   }
 

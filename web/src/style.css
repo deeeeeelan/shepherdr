@@ -2807,8 +2807,16 @@ button.terminal-row:hover {
 /* Model picker for pi panes. */
 .chat-toolbar {
   display: flex;
+  flex-wrap: nowrap;
   gap: 0.4rem;
   padding: 0.25rem 0.75rem 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chat-toolbar button {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .chat-toolbar:empty {
@@ -2821,9 +2829,6 @@ button.terminal-row:hover {
   border-radius: 0.9rem;
   border: 1px solid rgb(0 0 0 / 14%);
   background: #fff;
-  max-width: 14rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
