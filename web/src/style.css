@@ -3219,3 +3219,17 @@ button.terminal-row:hover {
   font: inherit;
   font-weight: 600;
 }
+
+/* Form controls do not inherit text colour; in dark mode the browser keeps its
+   own black, which vanishes against a dark field. */
+input,
+textarea,
+select {
+  color: var(--ink);
+  caret-color: var(--accent);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--ink-muted);
+}
