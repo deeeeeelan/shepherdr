@@ -40,6 +40,9 @@ interface ChatPageOptions {
   subtitle?: string;
   onHome(): void;
   onTerminal?(): void;
+  // onTheme cycles auto, light and dark. themeLabel names the current choice.
+  onTheme?(): void;
+  themeLabel?(): string;
 }
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -170,6 +173,13 @@ export class ChatPage {
     this.#compactAction.hidden = true;
     this.#compactAction.title = "Ask pi to summarize older messages";
     toolbar.append(this.#modelAction, this.#resultsAction, this.#compactAction);
+    if (options.onTheme) {
+      const theme = action(options.themeLabel?.() ?? "theme", () => {
+        options.onTheme?.();
+        theme.textContent = options.themeLabel?.() ?? "theme";
+      }, "chat-theme-action");
+      toolbar.append(theme);
+    }
     surface.append(toolbar);
     surface.append(this.#mountComposer());
     host.className = this.#resultsShown ? "chat-screen" : "chat-screen chat-results-hidden";
@@ -371,8 +381,9 @@ export class ChatPage {
 
   #updateResultsAction(): void {
     if (!this.#resultsAction) return;
-    this.#resultsAction.textContent = this.#resultsShown ? "verbose: on" : "verbose: off";
-    this.#resultsAction.setAttribute("aria-label", this.#resultsShown ? "Hide tool results and images" : "Show tool results and images");
+    this.#resultsAction.textContent = "verbose";
+    this.#resultsAction.setAttribute("aria-label", this.#resultsShown ? "Verbose on. Hide tool results and images." : "Verbose off. Show tool results and images.");
+    this.#resultsAction.setAttribute("aria-pressed", this.#resultsShown ? "true" : "false");
     this.#resultsAction.classList.toggle("chat-results-on", this.#resultsShown);
   }
 

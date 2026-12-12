@@ -86,7 +86,8 @@ test("mobile attachments use a contained horizontal strip and the Reader action 
   const removeFocus = cssRule(styles, ".reader-file-remove:focus-visible");
   assert.match(removeFocus, /outline:\s*0/);
   assert.match(removeFocus, /box-shadow:\s*inset\s+0\s+0\s+0\s+3px/);
-  assert.match(removeFocus, /#b85c32/i);
+  // The focus ring uses the accent token, so both themes keep one colour source.
+  assert.match(removeFocus, /var\(--accent\)/);
 
   const { browser } = withFileBrowser(t);
   let opened = false;

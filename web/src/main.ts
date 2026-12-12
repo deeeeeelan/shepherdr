@@ -40,6 +40,7 @@ import {
 import { parseCompleteHomeState } from "./home-parser";
 import { closeTerminalWhileCached, TerminalPage } from "./terminal-page";
 import { BuildWatch, fetchBuildId } from "./build-stamp";
+import { applyTheme, nextTheme, readTheme, themeLabel, watchSystemTheme } from "./theme";
 import { ChatPage } from "./chat-view";
 import { chatHash, parseChatRoute, type ChatRoute } from "./chat-route";
 import type { ReaderDraft } from "./terminal/reader-view";
@@ -157,6 +158,15 @@ notifications.setDeviceSettingsHandler(
   (host, closeSettings) => void accessController.openDevices(host, closeSettings),
   () => accessController.closeDevices(),
 );
+let themeChoice = readTheme();
+applyTheme(themeChoice);
+watchSystemTheme();
+
+function cycleTheme(): void {
+  themeChoice = nextTheme(themeChoice);
+  applyTheme(themeChoice);
+}
+
 const homeView = new HomeView(app, {
   isHomeActive: homeInterfaceActive,
   onFocusPane: (paneID) => {
@@ -172,6 +182,7 @@ const homeView = new HomeView(app, {
   onOpenCreated: openCreatedTerminal,
   onNotifications: () => notifications.openSettings(),
   onShared: () => openSharedFiles(),
+  onTheme: cycleTheme,
   onShowAll: showAllTerminals,
   onShowBlocked: () => showStatusTerminals("blocked"),
   onShowError: () => showStatusTerminals("error"),
@@ -596,6 +607,8 @@ function renderChatPage(route: ChatRoute): void {
     ...(entry?.terminal.agent?.status ? { subtitle: entry.terminal.agent.status } : {}),
     onHome: () => { window.location.hash = ""; },
     onTerminal: () => { window.location.hash = terminalHash(herdr, route.paneID, terminalID); },
+    onTheme: cycleTheme,
+    themeLabel: () => themeLabel(themeChoice),
   });
 }
 

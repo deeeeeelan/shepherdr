@@ -15,10 +15,10 @@
   border-radius: 6px 6px 0 0;
   background: var(--paper-raised);
   color: var(--ink);
-  box-shadow: 0 -6px 24px #0003;
+  box-shadow: var(--shadow-3);
   font-size: 0.875rem;
 }
-.keys-sheet::backdrop { background: #0008; }
+.keys-sheet::backdrop { background: rgba(0, 0, 0, 0.54); }
 .keys-sheet button, .keys-sheet input { min-width: 44px; min-height: 44px; font: inherit; }
 .keys-sheet button {
   border: 1px solid var(--line);
@@ -79,10 +79,10 @@
   border-radius: 6px 6px 0 0;
   background: var(--paper-raised);
   color: var(--ink);
-  box-shadow: 0 -6px 24px #0003;
+  box-shadow: var(--shadow-3);
   font-size: 0.875rem;
 }
-.link-sheet::backdrop { background: #0008; }
+.link-sheet::backdrop { background: rgba(0, 0, 0, 0.54); }
 .link-sheet h2 { margin: 0.2rem 0 0.4rem; font-size: 1.1rem; }
 .link-sheet p { margin: 0 0 0.6rem; }
 .link-sheet-address {

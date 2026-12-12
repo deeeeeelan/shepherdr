@@ -65,6 +65,8 @@ interface HomeViewActions {
   onOpenCreated: (target: TerminalActionTarget, herdr: Herdr) => void;
   onNotifications?: () => void;
   onShared?: () => void;
+  // onTheme cycles auto, light and dark.
+  onTheme?: () => void;
   onShowAll: () => void;
   onShowBlocked: () => void;
   onShowError?: () => void;
@@ -368,7 +370,15 @@ export class HomeView {
     this.#notificationsAction = settingsAction(this.#document, () => actions.onNotifications?.(), "home-notifications");
     this.#sharedAction = new SharedFilesAction(this.#document, () => actions.onShared?.(), "home-shared");
     const connectionButtons = element(this.#document, "div", "home-connection-buttons");
-    connectionButtons.append(this.#sharedAction.element, this.#notificationsAction);
+    connectionButtons.append(this.#sharedAction.element);
+    if (actions.onTheme) {
+      const themeAction = element(this.#document, "button", "home-theme", "◐");
+      themeAction.type = "button";
+      themeAction.setAttribute("aria-label", "Theme: auto, light or dark");
+      themeAction.addEventListener("click", () => actions.onTheme?.());
+      connectionButtons.append(themeAction);
+    }
+    connectionButtons.append(this.#notificationsAction);
     this.#connectionPanel.append(connectionIndicator, connectionButtons);
     const mastheadActions = element(this.#document, "div", "masthead-actions");
     mastheadActions.append(this.#connectionPanel);
