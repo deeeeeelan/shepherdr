@@ -31,6 +31,7 @@ test("work folds together and the closing text becomes the reply", () => {
   assert.equal(turn?.kind, "turn");
   if (turn?.kind !== "turn") return;
   assert.equal(turn.reply?.id, "a3");
+  assert.equal(turn.key, "a3", "a turn is named by its newest message");
   assert.deepEqual(turn.work.map((m) => m.id), ["a1", "t1", "a2"]);
   assert.equal(workSteps(turn), 2);
 });

@@ -23,8 +23,10 @@ export function groupMessages(messages: readonly ChatMessage[]): ChatGroup[] {
     const last = run[run.length - 1];
     const reply = last !== undefined && last.role === "assistant" && hasText(last) ? last : undefined;
     const work = reply ? run.slice(0, -1) : run;
-    const first = run[0];
-    if (first) groups.push({ kind: "turn", key: first.id, work, ...(reply ? { reply } : {}) });
+    // The key is the newest message of the turn, so loading older pages, which
+    // joins them to the same run, keeps one identity per turn.
+    const lastMessage = run[run.length - 1];
+    if (lastMessage) groups.push({ kind: "turn", key: lastMessage.id, work, ...(reply ? { reply } : {}) });
     run = [];
   };
 

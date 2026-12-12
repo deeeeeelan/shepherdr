@@ -123,6 +123,7 @@ export class ChatPage {
   #hasMore = true;
   #loadingEarlier = false;
   #expandedTurns = new Set<string>();
+  #openFolds = new Set<string>();
   #unseen = 0;
   #modelSheet: HTMLElement | undefined;
   #target: ChatTarget;
@@ -441,6 +442,7 @@ export class ChatPage {
   #renderNew(explicit?: ChatMessage[]): void {
     if (explicit) this.#messages = explicit;
     const follow = this.#nearBottom() || this.#pinned;
+    const previousTop = this.#list.scrollTop;
     const grown = this.#messages.length - this.#renderedCount;
     const nodes: HTMLElement[] = [];
     for (const group of groupMessages(this.#messages)) {
@@ -448,6 +450,8 @@ export class ChatPage {
     }
     this.#list.replaceChildren(...(this.#empty.hidden ? nodes : [this.#empty, ...nodes]));
     this.#renderedCount = this.#messages.length;
+    // A rebuild must not move the reader or close what they opened.
+    if (!follow) this.#list.scrollTop = previousTop;
     if (!follow && grown > 0) this.#unseen += grown;
     const current = [...this.#messages].reverse().find((message) => message.role === "assistant" && message.model);
     if (current?.model) this.#model = current.model;
@@ -523,11 +527,13 @@ export class ChatPage {
     row.append(head);
     // A tool result is already a collapsed block; it needs no bubble around it.
     const body = element("div", message.role === "tool" ? "chat-body chat-body-plain" : "chat-body");
+    let index = 0;
     for (const block of message.blocks) {
+      index += 1;
       switch (block.kind) {
         case "text": {
           if (message.role === "tool") {
-            body.append(this.#foldedResult(block.text));
+            body.append(this.#foldedResult(message.id, index, block.text));
             break;
           }
           if (looksLikeHtml(block.text)) {
@@ -538,7 +544,7 @@ export class ChatPage {
           break;
         }
         case "thinking": {
-          const thinking = folded("chat-thinking", `thinking · ${previewLine(block.text, 60)}`, document);
+          const thinking = this.#fold(`fold:${message.id}:${index}`, "chat-thinking", `thinking · ${previewLine(block.text, 60)}`);
           thinking.body.append(element("pre", "chat-pre", block.text));
           body.append(thinking.details);
           break;
@@ -546,13 +552,13 @@ export class ChatPage {
         case "tool_call": {
           const summary = argSummary(block.args);
           const label = block.name || "tool";
-          const call = folded("chat-tool", summary === "" ? label : `${label} · ${summary}`, document);
+          const call = this.#fold(`fold:${message.id}:${index}`, "chat-tool", summary === "" ? label : `${label} · ${summary}`);
           call.body.append(element("pre", "chat-pre", JSON.stringify(block.args, null, 2)));
           body.append(call.details);
           break;
         }
         case "tool_result": {
-          body.append(this.#foldedResult(block.text));
+          body.append(this.#foldedResult(message.id, index, block.text));
           break;
         }
         case "image": {
@@ -565,8 +571,7 @@ export class ChatPage {
             body.append(image);
             break;
           }
-          const fold = folded("chat-image-fold", "image", document);
-          fold.details.open = false;
+          const fold = this.#fold(`fold:${message.id}:${index}`, "chat-image-fold", "image");
           fold.body.append(image);
           body.append(fold.details);
           break;
@@ -579,10 +584,21 @@ export class ChatPage {
     return row;
   }
 
-  #foldedResult(text: string): HTMLElement {
-    const foldedResult = folded("chat-result", `result · ${previewLine(text, 60)}`, document);
+  #foldedResult(messageID: string, index: number, text: string): HTMLElement {
+    const foldedResult = this.#fold(`fold:${messageID}:${index}`, "chat-result", `result · ${previewLine(text, 60)}`);
     foldedResult.body.append(element("pre", "chat-pre", text));
     return foldedResult.details;
+  }
+
+  // #fold builds a disclosure that remembers being open across rebuilds.
+  #fold(key: string, className: string, summary: string): { details: HTMLDetailsElement; body: HTMLElement } {
+    const made = folded(className, summary, document);
+    made.details.open = this.#openFolds.has(key);
+    made.details.addEventListener("toggle", () => {
+      if (made.details.open) this.#openFolds.add(key);
+      else this.#openFolds.delete(key);
+    });
+    return made;
   }
 
   // #foldedHtml previews a message that is markup, in a sandbox with no
