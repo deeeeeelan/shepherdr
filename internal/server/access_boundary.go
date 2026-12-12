@@ -157,7 +157,7 @@ const (
 func classifyProtectedRoute(path, method string) protectedRoute {
 	if method == http.MethodGet || method == http.MethodHead {
 		switch path {
-		case "/healthz":
+		case "/healthz", "/api/build":
 			return routePublic
 		case "/api/home", "/api/terminal":
 			if method == http.MethodGet {

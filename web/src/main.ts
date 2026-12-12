@@ -39,6 +39,7 @@ import {
 } from "./home-model";
 import { parseCompleteHomeState } from "./home-parser";
 import { closeTerminalWhileCached, TerminalPage } from "./terminal-page";
+import { BuildWatch, fetchBuildId } from "./build-stamp";
 import { ChatPage } from "./chat-view";
 import { chatHash, parseChatRoute, type ChatRoute } from "./chat-route";
 import type { ReaderDraft } from "./terminal/reader-view";
@@ -939,3 +940,35 @@ document.addEventListener("visibilitychange", () => {
 
 render();
 if (!trustRoute) probeAccess();
+
+// A deploy replaces files, not the JavaScript an open tab already runs. Watch
+// the build stamp and reload when the server moves on, unless a person is
+// mid-sentence in a field.
+function unsentFieldInput(): boolean {
+  const field = document.activeElement;
+  if (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) {
+    return field.value.trim() !== "";
+  }
+  return false;
+}
+
+function showBuildNotice(): void {
+  const existing = document.querySelector<HTMLElement>(".build-notice");
+  if (existing) return;
+  const notice = element("div", "build-notice");
+  notice.append(element("span", undefined, "New version ready."));
+  const reload = button("Reload", () => window.location.reload());
+  notice.append(reload);
+  document.body.append(notice);
+}
+
+const buildWatch = new BuildWatch({
+  load: fetchBuildId,
+  hasUnsentInput: unsentFieldInput,
+  onReload: () => window.location.reload(),
+  onWait: showBuildNotice,
+});
+void buildWatch.start();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") void buildWatch.start();
+});

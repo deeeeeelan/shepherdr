@@ -42,6 +42,7 @@ type Server struct {
 	fileUploadState  TerminalStateSource
 	notifications    *notifications.Manager
 	shares           *shares.Store
+	buildID          string
 	origin           access.Origin
 	requestBodyTime  time.Duration
 	uploadMinRate    int64
@@ -101,6 +102,7 @@ func New(assets fs.FS, projector, coreProjector *herdr.Projector, terminal *Term
 		upgrader: websocket.Upgrader{
 			HandshakeTimeout: 5 * time.Second,
 		},
+		buildID: assetBuildID(assets),
 	}
 	if len(actionClients) > 0 && actionClients[0] != nil {
 		var refresh homeRefresher
@@ -157,6 +159,7 @@ func (s *Server) Handler() http.Handler {
 		writer.WriteHeader(http.StatusOK)
 		_, _ = writer.Write([]byte("ok\n"))
 	})
+	mux.HandleFunc("GET /api/build", s.buildStamp)
 	mux.HandleFunc("GET /", s.asset)
 	return limitBodyTime(securityHeaders(s.accessBoundary(mux)), s.requestBodyTime)
 }
