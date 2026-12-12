@@ -84,6 +84,7 @@ errors. Revisit only if poll latency shows up on the phone.
 | --- | --- |
 | 1 | transcript reader, `GET /api/chat`, chat page with tool cards and cost |
 | 2 | `POST /api/chat/send` through `agent.prompt`, composer, Home row Chat action |
+| 3 | tool calls, thinking, results and HTML previews collapsed by default; markdown renderer for headings, lists, tables and quotes; `GET /api/chat/models` and a pi model picker |
 
 ## Non-goals
 
@@ -98,6 +99,17 @@ errors. Revisit only if poll latency shows up on the phone.
 | Go | 1.27.4 | installed with `mise use -g go@1.27.4` |
 | Node | 26+ per README | 22.23.2 present, build passes |
 | npm deps | `web/package.json` | needs `npm ci --prefix web` |
+
+## Model switching
+
+pi switches model when it receives `/model provider/id`. The chat view sends that
+through the composer path, so one send mechanism serves prompts and model changes.
+`GET /api/chat/models` reads `~/.pi/agent/models-store.json` for the list.
+
+## HTML preview
+
+A text block that starts with markup renders in a collapsed `<details>` holding a
+`<iframe sandbox="">`. No scripts, no same-origin access, no forms.
 
 ## Ownership
 

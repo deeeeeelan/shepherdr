@@ -2679,3 +2679,210 @@ button.terminal-row:hover {
 .terminal-entry > .terminal-row {
   min-width: 0;
 }
+
+/* Collapsed agent detail: tool calls, thinking, results, HTML previews. */
+.chat-fold-body {
+  padding-top: 0.35rem;
+}
+
+.chat-tool,
+.chat-thinking,
+.chat-result,
+.chat-html {
+  border-radius: 0.75rem;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.82rem;
+}
+
+.chat-tool {
+  background: rgb(0 0 0 / 4%);
+  border: 1px dashed rgb(0 0 0 / 14%);
+}
+
+.chat-thinking {
+  background: rgb(31 111 235 / 6%);
+  border: 1px dashed rgb(31 111 235 / 25%);
+}
+
+.chat-result {
+  background: rgb(0 0 0 / 3%);
+  border: 1px dashed rgb(0 0 0 / 12%);
+}
+
+.chat-html {
+  border: 1px solid rgb(0 0 0 / 12%);
+  background: #fff;
+}
+
+.chat-tool summary,
+.chat-thinking summary,
+.chat-result summary,
+.chat-html summary {
+  cursor: pointer;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.75rem;
+  opacity: 0.75;
+  overflow-wrap: anywhere;
+}
+
+.chat-frame {
+  width: 100%;
+  min-height: 16rem;
+  margin-top: 0.5rem;
+  border: 1px solid rgb(0 0 0 / 10%);
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+/* Markdown blocks. */
+.chat-heading {
+  margin: 0.2rem 0 0;
+  font-size: 1rem;
+  line-height: 1.3;
+}
+
+.chat-list-items {
+  margin: 0;
+  padding-left: 1.15rem;
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
+.chat-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.chat-table th,
+.chat-table td {
+  border: 1px solid rgb(0 0 0 / 12%);
+  padding: 0.25rem 0.4rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.chat-table th {
+  background: rgb(0 0 0 / 4%);
+}
+
+.chat-quote {
+  margin: 0;
+  padding-left: 0.6rem;
+  border-left: 2px solid rgb(0 0 0 / 20%);
+  opacity: 0.9;
+}
+
+.chat-rule {
+  border: none;
+  border-top: 1px solid rgb(0 0 0 / 12%);
+  margin: 0.25rem 0;
+}
+
+.chat-code-block {
+  position: relative;
+  border-radius: 0.5rem;
+  background: rgb(0 0 0 / 6%);
+}
+
+.chat-code-language {
+  position: absolute;
+  top: 0.2rem;
+  right: 0.45rem;
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  opacity: 0.55;
+}
+
+.chat-link {
+  color: #1f6feb;
+  overflow-wrap: anywhere;
+}
+
+.chat-user .chat-link {
+  color: #fff;
+  text-decoration: underline;
+}
+
+/* Model picker for pi panes. */
+.chat-model-action {
+  font-size: 0.75rem;
+  padding: 0.25rem 0.55rem;
+  border-radius: 0.9rem;
+  border: 1px solid rgb(0 0 0 / 14%);
+  background: #fff;
+  max-width: 8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-model-sheet {
+  position: absolute;
+  inset: auto 0 0 0;
+  max-height: 60dvh;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-top: 1px solid rgb(0 0 0 / 12%);
+  box-shadow: 0 -8px 24px rgb(0 0 0 / 12%);
+  z-index: 30;
+}
+
+.chat-model-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.6rem 0.8rem;
+  border-bottom: 1px solid rgb(0 0 0 / 8%);
+}
+
+.chat-model-close {
+  border: none;
+  background: none;
+  font: inherit;
+  opacity: 0.7;
+}
+
+.chat-model-list {
+  overflow-y: auto;
+  padding: 0.4rem;
+}
+
+.chat-model-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 0.5rem 0.6rem;
+  border-radius: 0.6rem;
+  font: inherit;
+}
+
+.chat-model-item:hover {
+  background: rgb(0 0 0 / 5%);
+}
+
+.chat-model-current {
+  background: rgb(31 111 235 / 10%);
+}
+
+.chat-model-id {
+  display: block;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.7rem;
+  opacity: 0.6;
+}
+
+.chat-model-note {
+  margin: 0.6rem;
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+.chat-body-plain {
+  padding: 0;
+  background: none;
+  border: none;
+}

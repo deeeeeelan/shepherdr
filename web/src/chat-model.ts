@@ -119,6 +119,54 @@ export function mergeChatMessages(current: readonly ChatMessage[], incoming: rea
   return merged;
 }
 
+export interface ChatModel {
+  provider: string;
+  id: string;
+  name?: string;
+}
+
+export interface ChatModelsResult {
+  ok: boolean;
+  models: ChatModel[];
+  error?: string;
+}
+
+function parseModel(value: unknown): ChatModel | undefined {
+  if (!isRecord(value)) return undefined;
+  if (typeof value.provider !== "string" || typeof value.id !== "string") return undefined;
+  const model: ChatModel = { provider: value.provider, id: value.id };
+  if (typeof value.name === "string") model.name = value.name;
+  return model;
+}
+
+export async function fetchChatModels(): Promise<ChatModelsResult> {
+  try {
+    const response = await fetch("/api/chat/models", {
+      credentials: "same-origin",
+      headers: { accept: "application/json" },
+    });
+    if (!response.ok) return { ok: false, models: [], error: "Model list unavailable." };
+    const body: unknown = await response.json();
+    if (!isRecord(body) || !Array.isArray(body.models)) return { ok: false, models: [], error: "Model list unreadable." };
+    const models: ChatModel[] = [];
+    for (const entry of body.models) {
+      const model = parseModel(entry);
+      if (model) models.push(model);
+    }
+    return { ok: true, models };
+  } catch {
+    return { ok: false, models: [], error: "Model list unavailable: offline." };
+  }
+}
+
+export function modelLabel(model: ChatModel): string {
+  return model.name ?? model.id;
+}
+
+export function modelReference(model: ChatModel): string {
+  return `${model.provider}/${model.id}`;
+}
+
 export interface ChatSendResult {
   ok: boolean;
   error?: string;

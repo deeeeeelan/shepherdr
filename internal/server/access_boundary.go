@@ -164,7 +164,7 @@ func classifyProtectedRoute(path, method string) protectedRoute {
 				return routeWebSocket
 			}
 			return routeUnknown
-		case "/api/terminal/read", "/api/devices", "/api/chat":
+		case "/api/terminal/read", "/api/devices", "/api/chat", "/api/chat/models":
 			return routeProtected
 		}
 		if id, found := strings.CutPrefix(path, "/api/shared/"); found && shares.ValidID(id) {

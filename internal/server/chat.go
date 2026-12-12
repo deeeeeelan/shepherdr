@@ -3,7 +3,11 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
 	"strconv"
 
 	"github.com/luiscleto/shepherdr/internal/chat"
@@ -72,6 +76,75 @@ func (s *Server) chatSend(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	writeChatJSON(writer, http.StatusOK, map[string]string{"status": "sent"})
+}
+
+// chatModel is one selectable model.
+type chatModel struct {
+	Provider string `json:"provider"`
+	ID       string `json:"id"`
+	Name     string `json:"name,omitempty"`
+}
+
+type chatModelsResponse struct {
+	Models []chatModel `json:"models"`
+	Reason string      `json:"reason,omitempty"`
+}
+
+type modelsStore struct {
+	Models []struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"models"`
+}
+
+// chatModels lists pi's known models. The file is optional: a missing or broken
+// store yields no models rather than an error page.
+func (s *Server) chatModels(writer http.ResponseWriter, request *http.Request) {
+	path, err := s.piModelsPath()
+	if err != nil {
+		writeChatJSON(writer, http.StatusOK, chatModelsResponse{Models: []chatModel{}, Reason: "no model store"})
+		return
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		writeChatJSON(writer, http.StatusOK, chatModelsResponse{Models: []chatModel{}, Reason: "no model store"})
+		return
+	}
+	defer file.Close()
+	limited := io.LimitReader(file, 8<<20)
+	var store map[string]modelsStore
+	if err := json.NewDecoder(limited).Decode(&store); err != nil {
+		writeChatJSON(writer, http.StatusOK, chatModelsResponse{Models: []chatModel{}, Reason: "model store unreadable"})
+		return
+	}
+	models := make([]chatModel, 0, 32)
+	for provider, entry := range store {
+		for _, model := range entry.Models {
+			if model.ID == "" {
+				continue
+			}
+			models = append(models, chatModel{Provider: provider, ID: model.ID, Name: model.Name})
+		}
+	}
+	sort.Slice(models, func(i, j int) bool {
+		if models[i].Provider != models[j].Provider {
+			return models[i].Provider < models[j].Provider
+		}
+		return models[i].ID < models[j].ID
+	})
+	writeChatJSON(writer, http.StatusOK, chatModelsResponse{Models: models})
+}
+
+// piModelsPath names pi's model store, inside the account home.
+func (s *Server) piModelsPath() (string, error) {
+	if !filepath.IsAbs(s.home) {
+		return "", chat.ErrUnsupported
+	}
+	path := filepath.Join(s.home, ".pi", "agent", "models-store.json")
+	if _, err := os.Stat(path); err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 // chatMessages serves a pane's agent transcript as chat messages. The client
@@ -171,22 +244,28 @@ func writeChatError(writer http.ResponseWriter, status int, message string) {
 	writeChatJSON(writer, status, map[string]string{"error": message})
 }
 
-// boundChatMessages keeps the chat read behind the same session lease as other
-// protected reads, and commits nothing, because a poll changes no state.
-func (s *Server) boundChatMessages(writer http.ResponseWriter, request *http.Request) {
+// boundRead keeps a chat read behind the same session lease as other protected
+// reads, and commits nothing, because a read changes no state.
+func (s *Server) boundRead(serve http.HandlerFunc) http.HandlerFunc {
+	return func(writer http.ResponseWriter, request *http.Request) {
+		s.boundReadRequest(serve, writer, request)
+	}
+}
+
+func (s *Server) boundReadRequest(serve http.HandlerFunc, writer http.ResponseWriter, request *http.Request) {
 	request, lease, ok := s.bindAccessRequest(request)
 	if !ok {
 		writeAccessError(writer, http.StatusUnauthorized, "Sign in again.")
 		return
 	}
 	if lease == nil {
-		s.chatMessages(writer, request)
+		serve(writer, request)
 		return
 	}
 	defer lease.Close()
 	defer cleanupBoundRequest(request)
 	capture := newBufferedResponse()
-	s.chatMessages(capture, request)
+	serve(capture, request)
 	if err := withCommitAuthority(request, func() error {
 		capture.Commit(writer)
 		return nil

@@ -1,4 +1,15 @@
-import { ChatPoller, mergeChatMessages, sendChatPrompt, type ChatMessage, type ChatTarget } from "./chat-model";
+import {
+  ChatPoller,
+  fetchChatModels,
+  mergeChatMessages,
+  modelLabel,
+  modelReference,
+  sendChatPrompt,
+  type ChatMessage,
+  type ChatModel,
+  type ChatTarget,
+} from "./chat-model";
+import { looksLikeHtml, renderMarkdown } from "./chat-markdown";
 
 interface ChatPageOptions {
   title: string;
@@ -27,58 +38,38 @@ function timeOf(stamp: string): string {
   return at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
 
+// previewLine is the one line a collapsed block shows before it is opened.
+function previewLine(text: string, limit = 72): string {
+  const first = text.split("\n").find((line) => line.trim() !== "") ?? "";
+  const trimmed = first.trim();
+  return trimmed.length > limit ? `${trimmed.slice(0, limit)}…` : trimmed;
+}
+
 function argSummary(args: Record<string, unknown>): string {
   const preferred = ["command", "path", "file_path", "pattern", "url", "prompt"];
   for (const name of preferred) {
     const value = args[name];
-    if (typeof value === "string" && value !== "") return value;
+    if (typeof value === "string" && value !== "") return previewLine(value, 60);
   }
   const first = Object.entries(args)[0];
   if (!first) return "";
   const [name, value] = first;
-  return `${name}: ${typeof value === "string" ? value : JSON.stringify(value)}`;
+  return previewLine(`${name}: ${typeof value === "string" ? value : JSON.stringify(value)}`, 60);
 }
 
-// renderText turns one message body into nodes: fenced code becomes a block,
-// inline code and bold become inline marks, and blank lines split paragraphs.
-function renderText(text: string): DocumentFragment {
-  const fragment = document.createDocumentFragment();
-  const chunks = text.split(/```/);
-  chunks.forEach((chunk, index) => {
-    if (index % 2 === 1) {
-      const newline = chunk.indexOf("\n");
-      const body = newline === -1 ? chunk : chunk.slice(newline + 1);
-      fragment.append(element("pre", "chat-code", body.replace(/\n$/, "")));
-      return;
-    }
-    for (const paragraph of chunk.split(/\n{2,}/)) {
-      const trimmed = paragraph.trim();
-      if (trimmed === "") continue;
-      const node = element("p", "chat-text");
-      appendInline(node, trimmed);
-      fragment.append(node);
-    }
-  });
-  return fragment;
+// folded builds a closed disclosure with a short summary line.
+function folded(className: string, summary: string, document: Document): { details: HTMLDetailsElement; body: HTMLElement } {
+  const details = document.createElement("details");
+  details.className = className;
+  const head = document.createElement("summary");
+  head.textContent = summary;
+  const body = document.createElement("div");
+  body.className = "chat-fold-body";
+  details.append(head, body);
+  return { details, body };
 }
 
-const inlinePattern = /(`[^`]+`|\*\*[^*]+\*\*)/g;
-
-function appendInline(node: HTMLElement, text: string): void {
-  let last = 0;
-  for (const match of text.matchAll(inlinePattern)) {
-    const index = match.index ?? 0;
-    if (index > last) node.append(document.createTextNode(text.slice(last, index)));
-    const token = match[0];
-    if (token.startsWith("`")) node.append(element("code", "chat-inline", token.slice(1, -1)));
-    else node.append(element("strong", undefined, token.slice(2, -2)));
-    last = index + token.length;
-  }
-  if (last < text.length) node.append(document.createTextNode(text.slice(last)));
-}
-
-// ChatPage renders one agent transcript as chat bubbles. It reads, it does not
-// send: the composer stays on the terminal page for now.
+// ChatPage renders one agent transcript as chat bubbles and offers a composer.
 export class ChatPage {
   readonly paneID: string;
   readonly terminalID: string;
@@ -94,7 +85,12 @@ export class ChatPage {
   #composer: HTMLTextAreaElement | undefined;
   #send: HTMLButtonElement | undefined;
   #sendNote: HTMLElement | undefined;
+  #modelAction: HTMLButtonElement | undefined;
+  #modelSheet: HTMLElement | undefined;
   #target: ChatTarget;
+  #agent: string | undefined;
+  #model: string | undefined;
+  #models: ChatModel[] | undefined;
 
   constructor(host: HTMLElement, target: ChatTarget, options: ChatPageOptions) {
     this.#host = host;
@@ -108,6 +104,9 @@ export class ChatPage {
     this.#status = element("span", "terminal-connection", "connecting");
     title.append(heading, this.#status);
     header.append(action("Home", options.onHome, "terminal-home"), title);
+    this.#modelAction = action("model", () => void this.#openModels(), "chat-model-action");
+    this.#modelAction.hidden = true;
+    header.append(this.#modelAction);
     if (options.onTerminal) {
       header.append(action("Terminal", options.onTerminal, "chat-terminal-action"));
     }
@@ -128,6 +127,7 @@ export class ChatPage {
       onStatus: (status) => { this.#status.textContent = status === "live" ? "live" : "waiting"; },
       onMessages: (incoming, poll) => {
         this.#messages = mergeChatMessages(this.#messages, incoming);
+        if (poll.agent) this.#agent = poll.agent;
         if (this.#messages.length > 0) this.#empty.hidden = true;
         if (poll.reason && this.#messages.length === 0) {
           this.#empty.hidden = false;
@@ -196,6 +196,71 @@ export class ChatPage {
     }
   }
 
+  // #openModels offers a model switch for a pi pane. pi switches on
+  // "/model provider/id", which the composer path already delivers.
+  async #openModels(): Promise<void> {
+    if (this.#modelSheet) {
+      this.#modelSheet.remove();
+      this.#modelSheet = undefined;
+      return;
+    }
+    const sheet = element("section", "chat-model-sheet");
+    sheet.setAttribute("aria-label", "Switch model");
+    const head = element("div", "chat-model-head");
+    head.append(element("strong", undefined, "Switch model"));
+    head.append(action("Close", () => { sheet.remove(); this.#modelSheet = undefined; }, "chat-model-close"));
+    sheet.append(head);
+    const list = element("div", "chat-model-list");
+    list.append(element("p", "chat-model-note", "Loading models…"));
+    sheet.append(list);
+    this.#host.append(sheet);
+    this.#modelSheet = sheet;
+
+    if (this.#models === undefined) {
+      const result = await fetchChatModels();
+      this.#models = result.models;
+      if (!result.ok && result.error) {
+        list.replaceChildren(element("p", "chat-model-note", result.error));
+        return;
+      }
+    }
+    if (this.#models.length === 0) {
+      list.replaceChildren(element("p", "chat-model-note", "pi lists no models."));
+      return;
+    }
+    const nodes: HTMLElement[] = [];
+    for (const model of this.#models) {
+      const item = action(modelLabel(model), () => void this.#switchModel(model), "chat-model-item");
+      if (model.id === this.#model) item.classList.add("chat-model-current");
+      item.append(element("span", "chat-model-id", modelReference(model)));
+      nodes.push(item);
+    }
+    list.replaceChildren(...nodes);
+  }
+
+  async #switchModel(model: ChatModel): Promise<void> {
+    this.#modelSheet?.remove();
+    this.#modelSheet = undefined;
+    const result = await sendChatPrompt(this.#target, `/model ${modelReference(model)}`);
+    if (!result.ok && this.#sendNote) {
+      this.#sendNote.hidden = false;
+      this.#sendNote.textContent = result.error ?? "Model switch failed.";
+      return;
+    }
+    this.#model = model.id;
+    this.#updateModelAction();
+    this.#poller?.pollNow();
+  }
+
+  #updateModelAction(): void {
+    if (!this.#modelAction) return;
+    const pi = this.#agent === "pi";
+    this.#modelAction.hidden = !pi;
+    if (!pi) return;
+    this.#modelAction.textContent = this.#model ?? "model";
+    this.#modelAction.setAttribute("aria-label", `Model: ${this.#model ?? "unknown"}. Switch model.`);
+  }
+
   #onVisibility = (): void => {
     if (!this.#poller) return;
     if (document.hidden) this.#poller.stop();
@@ -213,9 +278,8 @@ export class ChatPage {
     this.#poller?.stop();
     this.#poller = undefined;
     document.removeEventListener("visibilitychange", this.#onVisibility);
-    this.#composer = undefined;
-    this.#send = undefined;
-    this.#sendNote = undefined;
+    this.#modelSheet?.remove();
+    this.#modelSheet = undefined;
     this.#list.replaceChildren();
     this.#host.replaceChildren();
   }
@@ -231,6 +295,9 @@ export class ChatPage {
       const message = this.#messages[this.#renderedCount];
       if (message) this.#list.append(this.#renderMessage(message));
     }
+    const current = [...this.#messages].reverse().find((message) => message.role === "assistant" && message.model);
+    if (current?.model) this.#model = current.model;
+    this.#updateModelAction();
     if (follow || this.#pinned) {
       this.#list.scrollTop = this.#list.scrollHeight;
       this.#pinned = false;
@@ -248,37 +315,38 @@ export class ChatPage {
       head.append(element("span", "chat-cost", `$${message.cost.toFixed(4)}`));
     }
     row.append(head);
-    const body = element("div", "chat-body");
+    // A tool result is already a collapsed block; it needs no bubble around it.
+    const body = element("div", message.role === "tool" ? "chat-body chat-body-plain" : "chat-body");
     for (const block of message.blocks) {
       switch (block.kind) {
-        case "text":
-          body.append(renderText(block.text));
+        case "text": {
+          if (message.role === "tool") {
+            body.append(this.#foldedResult(block.text));
+            break;
+          }
+          if (looksLikeHtml(block.text)) {
+            body.append(this.#foldedHtml(block.text));
+            break;
+          }
+          body.append(renderMarkdown(block.text, document));
           break;
+        }
         case "thinking": {
-          const details = element("details", "chat-thinking");
-          details.append(element("summary", undefined, "thinking"));
-          details.append(element("pre", "chat-pre", block.text));
-          body.append(details);
+          const thinking = folded("chat-thinking", `thinking · ${previewLine(block.text, 60)}`, document);
+          thinking.body.append(element("pre", "chat-pre", block.text));
+          body.append(thinking.details);
           break;
         }
         case "tool_call": {
-          const card = element("div", "chat-tool");
-          const label = element("div", "chat-tool-name", block.name || "tool");
-          card.append(label);
           const summary = argSummary(block.args);
-          if (summary) card.append(element("pre", "chat-pre", summary));
-          const details = element("details", "chat-tool-args");
-          details.append(element("summary", undefined, "arguments"));
-          details.append(element("pre", "chat-pre", JSON.stringify(block.args, null, 2)));
-          card.append(details);
-          body.append(card);
+          const label = block.name || "tool";
+          const call = folded("chat-tool", summary === "" ? label : `${label} · ${summary}`, document);
+          call.body.append(element("pre", "chat-pre", JSON.stringify(block.args, null, 2)));
+          body.append(call.details);
           break;
         }
         case "tool_result": {
-          const details = element("details", "chat-result");
-          details.append(element("summary", undefined, "result"));
-          details.append(element("pre", "chat-pre", block.text));
-          body.append(details);
+          body.append(this.#foldedResult(block.text));
           break;
         }
         case "image": {
@@ -294,5 +362,26 @@ export class ChatPage {
     }
     if (body.childElementCount > 0) row.append(body);
     return row;
+  }
+
+  #foldedResult(text: string): HTMLElement {
+    const foldedResult = folded("chat-result", `result · ${previewLine(text, 60)}`, document);
+    foldedResult.body.append(element("pre", "chat-pre", text));
+    return foldedResult.details;
+  }
+
+  // #foldedHtml previews a message that is markup, in a sandbox with no
+  // scripts, no same-origin access, and no forms.
+  #foldedHtml(text: string): HTMLElement {
+    const foldedHtml = folded("chat-html", "HTML preview", document);
+    const frame = element("iframe", "chat-frame");
+    frame.setAttribute("sandbox", "");
+    frame.setAttribute("referrerpolicy", "no-referrer");
+    frame.setAttribute("title", "HTML preview");
+    frame.srcdoc = text;
+    foldedHtml.body.append(frame);
+    const source = element("pre", "chat-pre", text);
+    foldedHtml.body.append(source);
+    return foldedHtml.details;
   }
 }
