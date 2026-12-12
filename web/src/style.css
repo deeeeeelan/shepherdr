@@ -2976,3 +2976,25 @@ button.terminal-row:hover {
 .chat-screen {
   position: relative;
 }
+
+.chat-compact-action {
+  border: 1px solid rgb(0 0 0 / 14%);
+  border-radius: 0.9rem;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.7rem;
+  background: #fff;
+  opacity: 0.75;
+}
+
+.chat-image-fold {
+  border: 1px dashed rgb(0 0 0 / 14%);
+  border-radius: 0.75rem;
+  padding: 0.4rem 0.6rem;
+}
+
+.chat-image-fold summary {
+  cursor: pointer;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.75rem;
+  opacity: 0.7;
+}

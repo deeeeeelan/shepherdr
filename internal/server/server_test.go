@@ -15,16 +15,31 @@ import (
 
 func TestApplicationAssetsAlwaysRevalidate(t *testing.T) {
 	application := New(fstest.MapFS{
-		"index.html": {Data: []byte("home")},
+		"index.html": {Data: []byte(`<link rel="stylesheet" href="/app.css"><script src="/app.js"></script>`)},
 		"app.js":     {Data: []byte("application")},
+		"app.css":    {Data: []byte("body{}")},
 	}, nil, herdr.NewNotFollowedProjector(), nil)
-	for _, target := range []string{"/", "/app.js"} {
-		request := httptest.NewRequest("GET", "http://localhost"+target, nil)
-		response := httptest.NewRecorder()
-		signInOffHandler(application).ServeHTTP(response, request)
-		if got := response.Header().Get("Cache-Control"); got != "no-cache" {
-			t.Errorf("GET %s Cache-Control = %q, want no-cache", target, got)
-		}
+	// The shell names its build in the asset URLs, so a deploy is a new URL.
+	// The shell itself must not be stored at all.
+	request := httptest.NewRequest("GET", "http://localhost/", nil)
+	response := httptest.NewRecorder()
+	signInOffHandler(application).ServeHTTP(response, request)
+	if got := response.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("GET / Cache-Control = %q, want no-store", got)
+	}
+	shell := response.Body.String()
+	if !strings.Contains(shell, "/app.js?v=") || !strings.Contains(shell, "/app.css?v=") {
+		t.Errorf("shell carried no build stamp: %s", shell)
+	}
+	if application.buildID == "" || !strings.Contains(shell, "/app.js?v="+application.buildID) {
+		t.Errorf("shell build stamp does not match the served build id %q", application.buildID)
+	}
+
+	request = httptest.NewRequest("GET", "http://localhost/app.js", nil)
+	response = httptest.NewRecorder()
+	signInOffHandler(application).ServeHTTP(response, request)
+	if got := response.Header().Get("Cache-Control"); got != "no-cache" {
+		t.Errorf("GET /app.js Cache-Control = %q, want no-cache", got)
 	}
 }
 

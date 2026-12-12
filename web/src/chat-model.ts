@@ -22,6 +22,8 @@ export interface ChatMessage {
 export interface ChatPoll {
   agent?: string;
   cursor: number;
+  start: number;
+  hasMore: boolean;
   messages: ChatMessage[];
   reason?: string;
 }
@@ -34,14 +36,31 @@ export interface ChatTarget {
 
 const pollInterval = 2000;
 
-export function chatRequestURL(target: ChatTarget, after: number): string {
+export function chatRequestURL(target: ChatTarget, after: number, before?: number, limit?: number): string {
   const parameters = new URLSearchParams({
     herdr: target.herdr === "core" ? "core" : "tui",
     pane: target.paneID,
     terminal: target.terminalID,
-    after: String(after),
   });
+  if (before !== undefined) parameters.set("before", String(before));
+  else parameters.set("after", String(after));
+  if (limit !== undefined) parameters.set("limit", String(limit));
   return `/api/chat?${parameters.toString()}`;
+}
+
+// chatPageRequest asks for one page. A page with before walks backwards, so a
+// long transcript opens with its tail and fills in as the reader scrolls up.
+export async function fetchChatPage(target: ChatTarget, options: { before?: number; after?: number; limit?: number } = {}): Promise<ChatPoll | undefined> {
+  try {
+    const response = await fetch(chatRequestURL(target, options.after ?? 0, options.before, options.limit), {
+      headers: { accept: "application/json" },
+      credentials: "same-origin",
+    });
+    if (!response.ok) return undefined;
+    return parseChatPoll(await response.json());
+  } catch {
+    return undefined;
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -101,7 +120,12 @@ export function parseChatPoll(value: unknown): ChatPoll | undefined {
     const message = parseMessage(raw);
     if (message) messages.push(message);
   }
-  const poll: ChatPoll = { cursor: value.cursor, messages };
+  const poll: ChatPoll = {
+    cursor: value.cursor,
+    messages,
+    start: typeof value.start === "number" ? value.start : 0,
+    hasMore: value.has_more === true,
+  };
   if (typeof value.agent === "string") poll.agent = value.agent;
   if (typeof value.reason === "string") poll.reason = value.reason;
   return poll;
@@ -211,6 +235,7 @@ export interface ChatPollerOptions {
 export class ChatPoller {
   #options: ChatPollerOptions;
   #cursor = 0;
+  #initialCursor: number | undefined;
   #timer: number | undefined;
   #stopped = true;
   #inFlight = false;
@@ -219,9 +244,10 @@ export class ChatPoller {
     this.#options = options;
   }
 
-  start(): void {
+  start(from?: number): void {
     if (!this.#stopped) return;
     this.#stopped = false;
+    if (from !== undefined) this.#cursor = from;
     void this.#poll();
   }
 

@@ -1,6 +1,7 @@
 import {
   ChatPoller,
   fetchChatModels,
+  fetchChatPage,
   mergeChatMessages,
   modelLabel,
   modelReference,
@@ -11,19 +12,24 @@ import {
 } from "./chat-model";
 import { looksLikeHtml, renderMarkdown } from "./chat-markdown";
 
-const resultsPreferenceKey = "shepherdr.chat.results";
+const verbosePreferenceKey = "shepherdr.chat.verbose";
+const legacyResultsPreferenceKey = "shepherdr.chat.results";
+const pageSize = 80;
 
-function readResultsShown(): boolean {
+function readVerboseShown(): boolean {
   try {
-    return window.localStorage.getItem(resultsPreferenceKey) === "shown";
+    const stored = window.localStorage.getItem(verbosePreferenceKey);
+    if (stored !== null) return stored === "shown";
+    // A browser that chose under the old name keeps its choice.
+    return window.localStorage.getItem(legacyResultsPreferenceKey) === "shown";
   } catch {
     return false;
   }
 }
 
-function rememberResultsShown(shown: boolean): void {
+function rememberVerboseShown(shown: boolean): void {
   try {
-    window.localStorage.setItem(resultsPreferenceKey, shown ? "shown" : "hidden");
+    window.localStorage.setItem(verbosePreferenceKey, shown ? "shown" : "hidden");
   } catch {
     // A browser that refuses storage keeps the choice for this page only.
   }
@@ -107,6 +113,10 @@ export class ChatPage {
   #resultsAction: HTMLButtonElement | undefined;
   #resultsShown = false;
   #toLatest: HTMLButtonElement | undefined;
+  #compactAction: HTMLButtonElement | undefined;
+  #start = 0;
+  #hasMore = true;
+  #loadingEarlier = false;
   #unseen = 0;
   #modelSheet: HTMLElement | undefined;
   #target: ChatTarget;
@@ -134,7 +144,10 @@ export class ChatPage {
     this.#list = element("div", "chat-list");
     this.#list.setAttribute("role", "log");
     this.#list.setAttribute("aria-live", "polite");
-    this.#list.addEventListener("scroll", () => this.#updateLatestAction(), { passive: true });
+    this.#list.addEventListener("scroll", () => {
+      this.#updateLatestAction();
+      if (this.#list.scrollTop < 240) void this.#loadEarlier();
+    }, { passive: true });
     this.#empty = element("p", "chat-empty", "No messages yet.");
     this.#list.append(this.#empty);
     const surface = element("div", "chat-surface");
@@ -144,10 +157,13 @@ export class ChatPage {
     this.#toLatest.hidden = true;
     surface.append(this.#toLatest);
     const toolbar = element("div", "chat-toolbar");
-    this.#resultsShown = readResultsShown();
+    this.#resultsShown = readVerboseShown();
     this.#resultsAction = action("", () => this.#toggleResults(), "chat-results-action");
     this.#updateResultsAction();
-    toolbar.append(this.#modelAction, this.#resultsAction);
+    this.#compactAction = action("compact", () => void this.#compact(), "chat-compact-action");
+    this.#compactAction.hidden = true;
+    this.#compactAction.title = "Ask pi to summarize older messages";
+    toolbar.append(this.#modelAction, this.#resultsAction, this.#compactAction);
     surface.append(toolbar);
     surface.append(this.#mountComposer());
     host.className = this.#resultsShown ? "chat-screen" : "chat-screen chat-results-hidden";
@@ -157,20 +173,69 @@ export class ChatPage {
       target,
       onStatus: (status) => { this.#status.textContent = status === "live" ? "live" : "waiting"; },
       onMessages: (incoming, poll) => {
-        this.#messages = mergeChatMessages(this.#messages, incoming);
         if (poll.agent) this.#agent = poll.agent;
-        if (this.#messages.length > 0) this.#empty.hidden = true;
-        if (poll.reason && this.#messages.length === 0) {
-          this.#empty.hidden = false;
-          this.#empty.textContent = poll.reason === "no agent session"
-            ? "This pane runs no agent with a readable session."
-            : "This agent session is not readable yet.";
-        }
+        this.#messages = mergeChatMessages(this.#messages, incoming);
+        this.#showEmpty(poll);
         this.#renderNew();
       },
     });
-    this.#poller.start();
+    void this.#loadTail();
     document.addEventListener("visibilitychange", this.#onVisibility);
+  }
+
+  // #loadTail opens a transcript at its newest page, so a long conversation with
+  // images does not load or render at once.
+  async #loadTail(): Promise<void> {
+    const page = await fetchChatPage(this.#target, { limit: pageSize });
+    if (!page) {
+      this.#status.textContent = "waiting";
+      return;
+    }
+    if (page.agent) this.#agent = page.agent;
+    this.#messages = page.messages;
+    this.#start = page.start;
+    this.#hasMore = page.hasMore;
+    this.#showEmpty(page);
+    this.#pinned = true;
+    this.#renderNew();
+    this.#poller?.start(page.cursor);
+  }
+
+  #showEmpty(poll: { reason?: string }): void {
+    if (this.#messages.length > 0) {
+      this.#empty.hidden = true;
+      return;
+    }
+    this.#empty.hidden = false;
+    this.#empty.textContent = poll.reason === "no agent session"
+      ? "This pane runs no agent with a readable session."
+      : poll.reason === undefined
+        ? "No messages yet."
+        : "This agent session is not readable yet.";
+  }
+
+  // #loadEarlier pulls the page above the oldest message and holds the reader's
+  // place in the transcript.
+  async #loadEarlier(): Promise<void> {
+    if (this.#loadingEarlier || !this.#hasMore || this.#start <= 0) return;
+    this.#loadingEarlier = true;
+    const before = this.#start;
+    const page = await fetchChatPage(this.#target, { before, limit: pageSize });
+    this.#loadingEarlier = false;
+    if (!page) return;
+    const height = this.#list.scrollHeight;
+    const unseenBefore = this.#unseen;
+    const merged = mergeChatMessages(page.messages, this.#messages);
+    this.#start = page.start;
+    this.#hasMore = page.hasMore;
+    this.#list.replaceChildren();
+    this.#messages = [];
+    this.#renderedCount = 0;
+    this.#renderNew(merged);
+    // Older messages are already read: they must not raise the new counter.
+    this.#unseen = unseenBefore;
+    this.#list.scrollTop += this.#list.scrollHeight - height;
+    this.#updateLatestAction();
   }
 
   #mountComposer(): HTMLElement {
@@ -285,21 +350,31 @@ export class ChatPage {
 
   #toggleResults(): void {
     this.#resultsShown = !this.#resultsShown;
-    rememberResultsShown(this.#resultsShown);
+    rememberVerboseShown(this.#resultsShown);
     this.#host.classList.toggle("chat-results-hidden", !this.#resultsShown);
     this.#updateResultsAction();
   }
 
   #updateResultsAction(): void {
     if (!this.#resultsAction) return;
-    this.#resultsAction.textContent = this.#resultsShown ? "results: shown" : "results: hidden";
-    this.#resultsAction.setAttribute("aria-label", this.#resultsShown ? "Hide tool results" : "Show tool results");
+    this.#resultsAction.textContent = this.#resultsShown ? "verbose: shown" : "verbose: hidden";
+    this.#resultsAction.setAttribute("aria-label", this.#resultsShown ? "Hide tool results and images" : "Show tool results and images");
     this.#resultsAction.classList.toggle("chat-results-on", this.#resultsShown);
   }
 
+  // #compact asks pi to summarize older context, through the same send path.
+  async #compact(): Promise<void> {
+    const result = await sendChatPrompt(this.#target, "/compact");
+    if (!result.ok && this.#sendNote) {
+      this.#sendNote.hidden = false;
+      this.#sendNote.textContent = result.error ?? "Compact failed.";
+    }
+  }
+
   #updateModelAction(): void {
-    if (!this.#modelAction) return;
     const pi = this.#agent === "pi";
+    if (this.#compactAction) this.#compactAction.hidden = !pi;
+    if (!this.#modelAction) return;
     this.#modelAction.hidden = !pi;
     if (!pi) return;
     this.#modelAction.textContent = `model: ${this.#model ?? "unknown"}`;
@@ -334,7 +409,8 @@ export class ChatPage {
     return list.scrollHeight - list.scrollTop - list.clientHeight < 120;
   }
 
-  #renderNew(): void {
+  #renderNew(explicit?: ChatMessage[]): void {
+    if (explicit) this.#messages = explicit;
     const follow = this.#nearBottom();
     for (; this.#renderedCount < this.#messages.length; this.#renderedCount += 1) {
       const message = this.#messages[this.#renderedCount];
@@ -421,7 +497,16 @@ export class ChatPage {
           const image = element("img", "chat-image");
           image.src = block.image;
           image.alt = "attachment";
-          body.append(image);
+          image.loading = "lazy";
+          image.decoding = "async";
+          if (this.#resultsShown) {
+            body.append(image);
+            break;
+          }
+          const fold = folded("chat-image-fold", "image", document);
+          fold.details.open = false;
+          fold.body.append(image);
+          body.append(fold.details);
           break;
         }
         default:

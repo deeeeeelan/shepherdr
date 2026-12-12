@@ -145,3 +145,105 @@ func TestLocateRejectsPathsOutsideSessionDirectory(t *testing.T) {
 		t.Fatal("non-path kind was accepted")
 	}
 }
+
+func sessionWithMessages(t *testing.T, count int) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "session.jsonl")
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if _, err := file.WriteString(`{"type":"session","id":"s1","timestamp":"2026-12-11T18:10:18.989Z"}` + "\n"); err != nil {
+		t.Fatal(err)
+	}
+	for index := 0; index < count; index++ {
+		line := `{"type":"message","id":"m` + itoa(index) + `","timestamp":"2026-12-11T18:10:34Z","message":{"role":"user","content":[{"type":"text","text":"message ` + itoa(index) + `"}]}}` + "\n"
+		if _, err := file.WriteString(line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return path
+}
+
+func itoa(value int) string {
+	if value == 0 {
+		return "0"
+	}
+	digits := ""
+	for value > 0 {
+		digits = string(rune('0'+value%10)) + digits
+		value /= 10
+	}
+	return digits
+}
+
+func TestTailReturnsTheNewestPage(t *testing.T) {
+	path := sessionWithMessages(t, 10)
+	page, err := Tail(path, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Messages) != 3 {
+		t.Fatalf("messages = %d, want 3", len(page.Messages))
+	}
+	if page.Messages[0].ID != "m7" || page.Messages[2].ID != "m9" {
+		t.Fatalf("page = %v", ids(page.Messages))
+	}
+	if page.Start == 0 {
+		t.Fatal("tail page start = 0, want the offset of m7")
+	}
+	if page.End == 0 {
+		t.Fatal("tail page end = 0, want the file size")
+	}
+}
+
+func TestBeforeWalksBackwardsWithoutGaps(t *testing.T) {
+	path := sessionWithMessages(t, 10)
+	tailPage, err := Tail(path, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := Before(path, tailPage.Start, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Messages) != 3 {
+		t.Fatalf("messages = %d, want 3", len(page.Messages))
+	}
+	if got := ids(page.Messages); got[0] != "m4" || got[2] != "m6" {
+		t.Fatalf("page = %v", got)
+	}
+	if page.End != tailPage.Start {
+		t.Fatalf("page end = %d, want %d", page.End, tailPage.Start)
+	}
+	older, err := Before(path, page.Start, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(older.Messages); got[0] != "m1" || got[2] != "m3" {
+		t.Fatalf("older page = %v", got)
+	}
+	first, err := Before(path, older.Start, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(first.Messages); len(got) != 1 || got[0] != "m0" {
+		t.Fatalf("first page = %v", got)
+	}
+	none, err := Before(path, first.Start, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(none.Messages) != 0 {
+		t.Fatalf("past the start = %v", ids(none.Messages))
+	}
+}
+
+func ids(messages []Message) []string {
+	values := make([]string, 0, len(messages))
+	for _, message := range messages {
+		values = append(values, message.ID)
+	}
+	return values
+}

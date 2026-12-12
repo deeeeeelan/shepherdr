@@ -304,3 +304,103 @@ func Locate(home, kind, value string) (string, error) {
 	}
 	return resolved, nil
 }
+
+// Page is one window of messages with the byte offset where it starts.
+type Page struct {
+	Messages []Message `json:"messages"`
+	Start    int64     `json:"start"`
+	End      int64     `json:"end"`
+}
+
+// Tail reads the last limit messages of a session file. Start names the byte
+// offset of the first returned message, so an earlier page can be asked for.
+func Tail(path string, limit int) (Page, error) {
+	if limit <= 0 {
+		limit = DefaultPageSize
+	}
+	offset, total, err := scanOffsets(path, func(int64) bool { return true })
+	if err != nil {
+		return Page{}, err
+	}
+	if len(offset) <= limit {
+		messages, _, err := Parse(path, 0)
+		if err != nil {
+			return Page{}, err
+		}
+		return Page{Messages: tail(messages, limit), Start: 0, End: total}, nil
+	}
+	start := offset[len(offset)-limit]
+	messages, _, err := Parse(path, start)
+	if err != nil {
+		return Page{}, err
+	}
+	return Page{Messages: tail(messages, limit), Start: start, End: total}, nil
+}
+
+// Before reads up to limit messages that start before the given offset, so a
+// client can walk a long transcript backwards.
+func Before(path string, before int64, limit int) (Page, error) {
+	if limit <= 0 {
+		limit = DefaultPageSize
+	}
+	if before <= 0 {
+		return Page{Messages: []Message{}}, nil
+	}
+	offset, _, err := scanOffsets(path, func(start int64) bool { return start < before })
+	if err != nil {
+		return Page{}, err
+	}
+	if len(offset) == 0 {
+		return Page{Messages: []Message{}, Start: 0, End: before}, nil
+	}
+	first := 0
+	if len(offset) > limit {
+		first = len(offset) - limit
+	}
+	messages, _, err := Parse(path, offset[first])
+	if err != nil {
+		return Page{}, err
+	}
+	// Only the lines that start before the requested offset belong here.
+	count := len(offset) - first
+	if count < len(messages) {
+		messages = messages[:count]
+	}
+	return Page{Messages: messages, Start: offset[first], End: before}, nil
+}
+
+// scanOffsets lists the byte offset of each message line that keep accepts.
+func scanOffsets(path string, keep func(start int64) bool) ([]int64, int64, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer file.Close()
+	reader := bufio.NewReaderSize(file, 64<<10)
+	var offsets []int64
+	var start int64
+	for {
+		line, readErr := reader.ReadBytes('\n')
+		if readErr != nil {
+			break
+		}
+		if _, ok := decodeLine(line); ok && keep(start) {
+			offsets = append(offsets, start)
+		}
+		start += int64(len(line))
+	}
+	return offsets, start, nil
+}
+
+func tail(messages []Message, limit int) []Message {
+	if len(messages) <= limit {
+		return messages
+	}
+	return messages[len(messages)-limit:]
+}
+
+// DefaultPageSize is the number of messages one page carries.
+const DefaultPageSize = 80
+
+// MaxPageSize bounds what a client can ask for.
+const MaxPageSize = 200

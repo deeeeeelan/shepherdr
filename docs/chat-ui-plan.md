@@ -85,6 +85,7 @@ errors. Revisit only if poll latency shows up on the phone.
 | 1 | transcript reader, `GET /api/chat`, chat page with tool cards and cost |
 | 2 | `POST /api/chat/send` through `agent.prompt`, composer, Home row Chat action |
 | 3 | tool calls, thinking, results and HTML previews collapsed by default; markdown renderer for headings, lists, tables and quotes; `GET /api/chat/models` and a pi model picker |
+| 4 | paged transcript (`limit`, `before`), tool results and images behind one verbose chip, compact button for pi, jump-to-latest button, build-stamped asset URLs |
 
 ## Non-goals
 
@@ -99,6 +100,14 @@ errors. Revisit only if poll latency shows up on the phone.
 | Go | 1.27.4 | installed with `mise use -g go@1.27.4` |
 | Node | 26+ per README | 22.23.2 present, build passes |
 | npm deps | `web/package.json` | needs `npm ci --prefix web` |
+
+## Paging
+
+`GET /api/chat` serves three reads: `before=<offset>` walks backwards, no
+`after`/`before` returns the newest `limit` messages, `after=<offset>` continues a
+poll. A page carries `start`, `cursor` and `has_more`. The browser opens with one
+page of 80 and prepends older pages as the reader nears the top, holding the
+scroll position.
 
 ## Model switching
 

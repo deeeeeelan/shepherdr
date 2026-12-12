@@ -20,6 +20,8 @@ type chatResponse struct {
 	Session  string         `json:"session,omitempty"`
 	Agent    string         `json:"agent,omitempty"`
 	Cursor   int64          `json:"cursor"`
+	Start    int64          `json:"start"`
+	HasMore  bool           `json:"has_more"`
 	Messages []chat.Message `json:"messages"`
 	Reason   string         `json:"reason,omitempty"`
 }
@@ -180,15 +182,51 @@ func (s *Server) chatMessages(writer http.ResponseWriter, request *http.Request)
 		writeChatJSON(writer, http.StatusOK, chatResponse{Reason: "unsupported session", Agent: agent, Cursor: after, Messages: []chat.Message{}})
 		return
 	}
-	messages, cursor, err := chat.Parse(path, after)
+	limit := chat.DefaultPageSize
+	if raw := request.URL.Query().Get("limit"); raw != "" {
+		parsed, parseErr := strconv.Atoi(raw)
+		if parseErr != nil || parsed < 1 || parsed > chat.MaxPageSize {
+			writeChatError(writer, http.StatusBadRequest, "limit must be 1 to 200")
+			return
+		}
+		limit = parsed
+	}
+	before := int64(-1)
+	if raw := request.URL.Query().Get("before"); raw != "" {
+		parsed, parseErr := strconv.ParseInt(raw, 10, 64)
+		if parseErr != nil || parsed < 0 {
+			writeChatError(writer, http.StatusBadRequest, "before must be a byte offset")
+			return
+		}
+		before = parsed
+	}
+	// Three reads share one route: earlier pages walk backwards, the first load
+	// takes the tail only, and a poll continues from a cursor.
+	var page chat.Page
+	if before >= 0 {
+		page, err = chat.Before(path, before, limit)
+	} else if after == 0 {
+		page, err = chat.Tail(path, limit)
+	} else {
+		messages, cursor, parseErr := chat.Parse(path, after)
+		page = chat.Page{Messages: messages, Start: after, End: cursor}
+		err = parseErr
+	}
 	if err != nil {
 		writeChatError(writer, http.StatusInternalServerError, "Transcript unreadable")
 		return
 	}
-	if messages == nil {
-		messages = []chat.Message{}
+	if page.Messages == nil {
+		page.Messages = []chat.Message{}
 	}
-	writeChatJSON(writer, http.StatusOK, chatResponse{Source: "session", Agent: agent, Cursor: cursor, Messages: messages})
+	writeChatJSON(writer, http.StatusOK, chatResponse{
+		Source:   "session",
+		Agent:    agent,
+		Cursor:   page.End,
+		Start:    page.Start,
+		HasMore:  before >= 0 && page.Start > 0 || before < 0 && after == 0 && page.Start > 0,
+		Messages: page.Messages,
+	})
 }
 
 func (s *Server) chatState(name string) (herdr.State, bool) {
