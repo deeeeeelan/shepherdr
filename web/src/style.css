@@ -3105,8 +3105,12 @@ button.terminal-row:hover {
   .chat-loading-dot { animation: none; opacity: 0.6; }
 }
 
-/* Material button shapes. */
-button {
+/* Material button shapes, scoped so the key grid keeps its own geometry. */
+.new-space-action,
+.attention-bar button,
+.chat-send,
+.terminal-entry > .terminal-chat,
+.build-notice button {
   border-radius: 20px;
 }
 
