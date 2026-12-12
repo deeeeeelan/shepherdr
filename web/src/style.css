@@ -2956,3 +2956,23 @@ button.terminal-row:hover {
   opacity: 1;
   background: rgb(31 111 235 / 10%);
 }
+
+/* Jump back to the newest message after scrolling up. */
+.chat-to-bottom {
+  position: absolute;
+  right: 0.9rem;
+  bottom: 6.2rem;
+  z-index: 20;
+  border: 1px solid rgb(0 0 0 / 12%);
+  border-radius: 1rem;
+  padding: 0.4rem 0.8rem;
+  background: #1b1a19;
+  color: #fff;
+  font: inherit;
+  font-size: 0.78rem;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 20%);
+}
+
+.chat-screen {
+  position: relative;
+}

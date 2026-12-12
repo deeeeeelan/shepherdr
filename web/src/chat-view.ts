@@ -106,6 +106,8 @@ export class ChatPage {
   #modelAction: HTMLButtonElement | undefined;
   #resultsAction: HTMLButtonElement | undefined;
   #resultsShown = false;
+  #toLatest: HTMLButtonElement | undefined;
+  #unseen = 0;
   #modelSheet: HTMLElement | undefined;
   #target: ChatTarget;
   #agent: string | undefined;
@@ -132,11 +134,15 @@ export class ChatPage {
     this.#list = element("div", "chat-list");
     this.#list.setAttribute("role", "log");
     this.#list.setAttribute("aria-live", "polite");
+    this.#list.addEventListener("scroll", () => this.#updateLatestAction(), { passive: true });
     this.#empty = element("p", "chat-empty", "No messages yet.");
     this.#list.append(this.#empty);
     const surface = element("div", "chat-surface");
     if (options.subtitle) surface.append(element("p", "chat-subtitle", options.subtitle));
     surface.append(this.#list);
+    this.#toLatest = action("", () => this.#scrollToLatest(), "chat-to-bottom");
+    this.#toLatest.hidden = true;
+    surface.append(this.#toLatest);
     const toolbar = element("div", "chat-toolbar");
     this.#resultsShown = readResultsShown();
     this.#resultsAction = action("", () => this.#toggleResults(), "chat-results-action");
@@ -332,7 +338,9 @@ export class ChatPage {
     const follow = this.#nearBottom();
     for (; this.#renderedCount < this.#messages.length; this.#renderedCount += 1) {
       const message = this.#messages[this.#renderedCount];
-      if (message) this.#list.append(this.#renderMessage(message));
+      if (!message) continue;
+      this.#list.append(this.#renderMessage(message));
+      if (!follow && !this.#pinned) this.#unseen += 1;
     }
     const current = [...this.#messages].reverse().find((message) => message.role === "assistant" && message.model);
     if (current?.model) this.#model = current.model;
@@ -340,7 +348,28 @@ export class ChatPage {
     if (follow || this.#pinned) {
       this.#list.scrollTop = this.#list.scrollHeight;
       this.#pinned = false;
+      this.#unseen = 0;
     }
+    this.#updateLatestAction();
+  }
+
+  // #updateLatestAction shows "latest" only when the newest message is out of
+  // view, and counts what arrived while the reader was away.
+  #updateLatestAction(): void {
+    if (!this.#toLatest) return;
+    const away = !this.#nearBottom();
+    if (!away) this.#unseen = 0;
+    this.#toLatest.hidden = !away;
+    if (!away) return;
+    this.#toLatest.textContent = this.#unseen > 0 ? `↓ ${this.#unseen} new` : "↓ latest";
+    this.#toLatest.setAttribute("aria-label", this.#unseen > 0 ? `Jump to ${this.#unseen} new messages` : "Jump to the latest message");
+  }
+
+  #scrollToLatest(): void {
+    this.#unseen = 0;
+    this.#pinned = true;
+    this.#list.scrollTo({ top: this.#list.scrollHeight, behavior: "smooth" });
+    this.#updateLatestAction();
   }
 
   #renderMessage(message: ChatMessage): HTMLElement {
