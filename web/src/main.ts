@@ -41,6 +41,7 @@ import {
 import { parseCompleteHomeState } from "./home-parser";
 import { closeTerminalWhileCached, TerminalPage } from "./terminal-page";
 import { BuildWatch, fetchBuildId } from "./build-stamp";
+import { fetchFleet, type Fleet } from "./fleet-model";
 import { applyTheme, nextTheme, readTheme, themeLabel, watchSystemTheme } from "./theme";
 import { ChatPage } from "./chat-view";
 import { chatHash, parseChatRoute, type ChatRoute } from "./chat-route";
@@ -159,6 +160,23 @@ notifications.setDeviceSettingsHandler(
   (host, closeSettings) => void accessController.openDevices(host, closeSettings),
   () => accessController.closeDevices(),
 );
+// fleet holds per-pane model, context and cost for Home rows. It refreshes on
+// its own slow beat, well apart from the home socket.
+let fleet: Fleet = new Map();
+let fleetTimer: number | undefined;
+
+function scheduleFleetRefresh(delay = 2_000): void {
+  if (fleetTimer !== undefined) window.clearTimeout(fleetTimer);
+  fleetTimer = window.setTimeout(() => {
+    fleetTimer = undefined;
+    void fetchFleet().then((next) => {
+      if (!next) return;
+      fleet = next;
+      if (homeInterfaceActive()) renderHome();
+    });
+  }, delay);
+}
+
 let themeChoice = readTheme();
 applyTheme(themeChoice);
 watchSystemTheme();
@@ -262,6 +280,7 @@ function activateHomeSocket(socket: WebSocket): void {
       lastValidHomeFrameAt = now;
       const changed = raw !== publishedStateSignature;
       sides = { core: completeState.core, tui: completeState.tui };
+      scheduleFleetRefresh(1_500);
       publishedStateSignature = raw;
       notifications.setPresent({ core: herdrPresent(sides.core), tui: herdrPresent(sides.tui) });
       const shownChanged = settleShownHerdr();
@@ -695,6 +714,7 @@ function renderHome(): void {
       : undefined,
     state,
     suggestedFolders: suggestedFolders(sides),
+    fleet,
   });
   homeView.setSharedCount(unseenCount(sharedFiles ?? []));
   syncSharedView();
@@ -1004,6 +1024,7 @@ closeTerminalWhileCached(window, () => {
 });
 document.addEventListener("visibilitychange", () => {
   syncSharedView();
+  if (document.visibilityState === "visible") scheduleFleetRefresh(500);
   if (document.visibilityState !== "visible") {
     homeResumeTracker.markNonForeground();
     return;

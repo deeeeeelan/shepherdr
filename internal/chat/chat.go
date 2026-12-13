@@ -50,12 +50,14 @@ type Block struct {
 
 // Message is one chat turn.
 type Message struct {
-	ID     string    `json:"id"`
-	Role   string    `json:"role"`
-	At     time.Time `json:"at"`
-	Cost   float64   `json:"cost,omitempty"`
-	Model  string    `json:"model,omitempty"`
-	Blocks []Block   `json:"blocks"`
+	ID          string    `json:"id"`
+	Role        string    `json:"role"`
+	At          time.Time `json:"at"`
+	Cost        float64   `json:"cost,omitempty"`
+	Model       string    `json:"model,omitempty"`
+	Provider    string    `json:"provider,omitempty"`
+	ContextUsed int       `json:"context_used,omitempty"`
+	Blocks      []Block   `json:"blocks"`
 }
 
 // ErrUnsupported reports a session file this package cannot read.
@@ -118,9 +120,13 @@ type sessionMessage struct {
 	Role      string          `json:"role"`
 	Content   json.RawMessage `json:"content"`
 	Model     string          `json:"model"`
+	Provider  string          `json:"provider"`
 	Timestamp int64           `json:"timestamp"`
 	Usage     *struct {
-		Cost *struct {
+		Input     int `json:"input"`
+		Output    int `json:"output"`
+		CacheRead int `json:"cacheRead"`
+		Cost      *struct {
 			Total float64 `json:"total"`
 		} `json:"cost"`
 	} `json:"usage"`
@@ -157,13 +163,17 @@ func decodeLine(line []byte) (Message, bool) {
 		return Message{}, false
 	}
 	message := Message{
-		ID:    entry.ID,
-		Role:  normalRole(raw.Role),
-		At:    messageTime(entry.Timestamp, raw.Timestamp),
-		Model: raw.Model,
+		ID:       entry.ID,
+		Role:     normalRole(raw.Role),
+		At:       messageTime(entry.Timestamp, raw.Timestamp),
+		Model:    raw.Model,
+		Provider: raw.Provider,
 	}
-	if raw.Usage != nil && raw.Usage.Cost != nil {
-		message.Cost = raw.Usage.Cost.Total
+	if raw.Usage != nil {
+		message.ContextUsed = raw.Usage.Input + raw.Usage.CacheRead
+		if raw.Usage.Cost != nil {
+			message.Cost = raw.Usage.Cost.Total
+		}
 	}
 	message.Blocks = decodeBlocks(raw.Content)
 	if len(message.Blocks) == 0 {

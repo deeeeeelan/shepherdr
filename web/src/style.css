@@ -1246,7 +1246,7 @@ button.terminal-row:hover {
 .terminal-meta {
   display: flex;
   min-width: 0;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.2rem 0.6rem;
   margin-top: 0.16rem;
@@ -3232,4 +3232,41 @@ select {
 input::placeholder,
 textarea::placeholder {
   color: var(--ink-muted);
+}
+
+/* Context chip: how full the model window is, before it costs a turn. */
+.chat-context-action {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.7rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  background: transparent;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.chat-context-action[data-level="warn"] {
+  color: var(--idle);
+  border-color: var(--idle);
+}
+
+.chat-context-action[data-level="full"] {
+  color: var(--blocked);
+  border-color: var(--blocked);
+}
+
+.terminal-fleet {
+  flex: 0 0 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.7rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.terminal-fleet-quiet {
+  color: var(--idle);
 }

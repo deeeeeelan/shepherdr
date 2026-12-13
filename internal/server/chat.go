@@ -204,9 +204,9 @@ func (s *Server) chatMessages(writer http.ResponseWriter, request *http.Request)
 	// takes the tail only, and a poll continues from a cursor.
 	var page chat.Page
 	if before >= 0 {
-		page, err = chat.Before(path, before, limit)
+		page, err = s.chatCache.PageBefore(path, before, limit)
 	} else if after == 0 {
-		page, err = chat.Tail(path, limit)
+		page, err = s.chatCache.TailCached(path, limit)
 	} else {
 		messages, cursor, parseErr := chat.Parse(path, after)
 		page = chat.Page{Messages: messages, Start: after, End: cursor}

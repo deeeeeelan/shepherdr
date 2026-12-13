@@ -11,6 +11,7 @@ import {
   type ChatTarget,
 } from "./chat-model";
 import { groupMessages, latestWorkLine, workSteps, type ChatGroup } from "./chat-group";
+import { contextLevel, fetchFleet, type FleetCard } from "./fleet-model";
 import { looksLikeHtml, renderMarkdown } from "./chat-markdown";
 
 const verbosePreferenceKey = "shepherdr.chat.verbose";
@@ -133,6 +134,8 @@ export class ChatPage {
   #resultsShown = false;
   #toLatest: HTMLButtonElement | undefined;
   #compactAction: HTMLButtonElement | undefined;
+  #contextAction: HTMLButtonElement | undefined;
+  #contextTimer: number | undefined;
   #loading: HTMLElement | undefined;
   #start = 0;
   #hasMore = true;
@@ -188,10 +191,10 @@ export class ChatPage {
     this.#resultsShown = readVerboseShown();
     this.#resultsAction = action("", () => this.#toggleResults(), "chat-results-action");
     this.#updateResultsAction();
-    this.#compactAction = action("compact", () => void this.#compact(), "chat-compact-action");
-    this.#compactAction.hidden = true;
-    this.#compactAction.title = "Ask pi to summarize older messages";
-    toolbar.append(this.#modelAction, this.#resultsAction, this.#compactAction);
+    // The context chip carries compact: one control, one meaning.
+    this.#contextAction = action("ctx", () => void this.#compact(), "chat-context-action");
+    this.#contextAction.hidden = true;
+    toolbar.append(this.#modelAction, this.#contextAction, this.#resultsAction);
     if (options.onTheme) {
       const theme = action(options.themeLabel?.() ?? "theme", () => {
         options.onTheme?.();
@@ -218,6 +221,10 @@ export class ChatPage {
       },
     });
     void this.#loadTail();
+    void this.#refreshContext();
+    this.#contextTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void this.#refreshContext();
+    }, 10_000);
     document.addEventListener("visibilitychange", this.#onVisibility);
   }
 
@@ -429,12 +436,30 @@ export class ChatPage {
 
   #updateModelAction(): void {
     const pi = this.#agent === "pi";
-    if (this.#compactAction) this.#compactAction.hidden = !pi;
     if (!this.#modelAction) return;
     this.#modelAction.hidden = !pi;
     if (!pi) return;
     this.#modelAction.textContent = this.#model ?? "model";
     this.#modelAction.setAttribute("aria-label", `Model: ${this.#model ?? "unknown"}. Switch model.`);
+  }
+
+  // #refreshContext keeps the context chip honest: one cheap fleet read.
+  async #refreshContext(): Promise<void> {
+    const fleet = await fetchFleet();
+    const card: FleetCard | undefined = fleet?.get(this.paneID);
+    const button = this.#contextAction;
+    if (!button) return;
+    if (!card || card.contextLimit <= 0) {
+      button.hidden = true;
+      return;
+    }
+    button.hidden = false;
+    button.textContent = `ctx ${Math.round(card.contextPercent)}%`;
+    button.dataset.level = contextLevel(card);
+    button.setAttribute(
+      "aria-label",
+      `Context ${Math.round(card.contextPercent)} percent of ${card.contextLimit} tokens. Last turn $${card.costTurn.toFixed(4)}. Tap to compact.`,
+    );
   }
 
   #onVisibility = (): void => {
@@ -465,9 +490,9 @@ export class ChatPage {
     return list.scrollHeight - list.scrollTop - list.clientHeight < 120;
   }
 
-  // #renderNew rebuilds the list from groups. A turn's work folds into one
-  // layer, so a reply sits right under the message that asked for it.
-  // #renderNew reconciles the list against the transcript. Existing nodes are
+  // #renderNew reconciles the list against the transcript. A turn's work folds
+  // into one layer, so a reply sits right under the message that asked for it.
+  // Existing nodes are
   // kept, so an open fold stays open and a scrolled box keeps its position; only
   // missing groups and new steps are added.
   #renderNew(explicit?: ChatMessage[]): void {
@@ -494,6 +519,12 @@ export class ChatPage {
       this.#updateTurn(existing, group);
     });
 
+    // The empty note has no place in a list that has rows.
+    if (this.#messages.length > 0) {
+      this.#empty.remove();
+    } else if (!this.#empty.isConnected) {
+      this.#list.append(this.#empty);
+    }
     this.#renderedCount = this.#messages.length;
     if (!follow) this.#list.scrollTop = previousTop;
     if (!follow && grown > 0) this.#unseen += grown;
@@ -509,8 +540,7 @@ export class ChatPage {
   }
 
   #placeGroup(node: HTMLElement, position: number): void {
-    const offset = this.#empty.hidden ? 0 : 1;
-    const before = this.#list.children[position + offset] ?? null;
+    const before = this.#list.children[position] ?? null;
     this.#list.insertBefore(node, before);
   }
 
@@ -563,7 +593,9 @@ export class ChatPage {
 
   // #workFold is the collapsible layer between a prompt and its answer.
   #workFold(group: Extract<ChatGroup, { kind: "turn" }>): HTMLDetailsElement {
-    const open = this.#expandedTurns.has(group.key);
+    // A turn that has not replied yet is the live one: show its activity rather
+    // than a lone closed fold on an otherwise empty page.
+    const open = this.#expandedTurns.has(group.key) || group.reply === undefined;
     const details = element("details", "chat-work");
     details.dataset.turn = group.key;
     details.open = open;

@@ -1,3 +1,4 @@
+import { fleetBadge, stalledText, type Fleet } from "./fleet-model";
 import {
   accessibleTabTerminalName,
   accessibleTerminalName,
@@ -97,6 +98,8 @@ export interface HomeViewRender {
   state: HomeState;
   // suggestedFolders is New space's list, from both Herdrs.
   suggestedFolders: string[];
+  // fleet carries per-pane model, context and cost, when it has arrived.
+  fleet?: Fleet;
 }
 
 interface WorkspaceNodes {
@@ -161,6 +164,7 @@ interface TabNodes {
 
 interface RowNodes {
   agent: HTMLElement;
+  fleet: HTMLElement;
   chevron: HTMLElement;
   main: HTMLElement;
   meta: HTMLElement;
@@ -1855,6 +1859,17 @@ export class HomeView {
 
   // A tab row shows its tab's name, with its one terminal's title, agent and
   // status beneath.
+  // #updateFleetLine shows model, context and quiet time when they are known.
+  #updateFleetLine(nodes: RowNodes, entry: TerminalEntry): void {
+    const card = this.#lastRender?.fleet?.get(entry.terminal.pane_id);
+    const badge = fleetBadge(card);
+    const quiet = stalledText(card);
+    const text = [badge, quiet].filter(Boolean).join(" · ");
+    setText(nodes.fleet, text);
+    setHidden(nodes.fleet, text === "");
+    setClass(nodes.fleet, quiet === "" ? "terminal-fleet" : "terminal-fleet terminal-fleet-quiet");
+  }
+
   #terminalRow(entry: TerminalEntry, tabsShown: boolean, actionsAvailable: boolean, tabRow = false): RowNodes {
     this.#entries.set(entry.terminal.pane_id, entry);
     let nodes = this.#rows.get(entry.terminal.pane_id);
@@ -1879,17 +1894,19 @@ export class HomeView {
       const agent = element(this.#document, "span", "terminal-agent");
       const status = element(this.#document, "span", "status");
       const meta = element(this.#document, "span", "terminal-meta");
+      const fleet = element(this.#document, "span", "terminal-fleet");
       const chevron = element(this.#document, "span", "terminal-chevron");
       chevron.setAttribute("aria-hidden", "true");
-      meta.append(agent, status);
+      meta.append(agent, status, fleet);
       main.append(name, meta);
       row.append(main, chevron);
       row.dataset.paneKey = entry.terminal.pane_id;
-      nodes = { agent, chevron, main, meta, name, row, status };
+      nodes = { agent, chevron, fleet, main, meta, name, row, status };
       this.#rows.set(entry.terminal.pane_id, nodes);
     }
 
     setClass(nodes.row, actionsAvailable ? "terminal-row" : "terminal-row terminal-row-stale");
+    this.#updateFleetLine(nodes, entry);
     if (tabRow) {
       if (actionsAvailable) setAttribute(nodes.row, "aria-label", accessibleTabTerminalName(entry));
       setText(nodes.name, entry.tab.label);

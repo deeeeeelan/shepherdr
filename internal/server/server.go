@@ -14,10 +14,12 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/luiscleto/shepherdr/internal/access"
+	"github.com/luiscleto/shepherdr/internal/chat"
 	"github.com/luiscleto/shepherdr/internal/herdr"
 	"github.com/luiscleto/shepherdr/internal/notifications"
 	"github.com/luiscleto/shepherdr/internal/shares"
@@ -50,6 +52,11 @@ type Server struct {
 	signInOffOrigins map[string]string
 	home             string
 	chatPrompter     chatPrompter
+	chatCache        *chat.Cache
+	limitsMutex      sync.Mutex
+	limits           map[string]int
+	limitsPath       string
+	limitsMod        time.Time
 	upgrader         websocket.Upgrader
 }
 
@@ -102,7 +109,8 @@ func New(assets fs.FS, projector, coreProjector *herdr.Projector, terminal *Term
 		upgrader: websocket.Upgrader{
 			HandshakeTimeout: 5 * time.Second,
 		},
-		buildID: assetBuildID(assets),
+		buildID:   assetBuildID(assets),
+		chatCache: chat.NewCache(chat.DefaultCacheBytes),
 	}
 	if len(actionClients) > 0 && actionClients[0] != nil {
 		var refresh homeRefresher
@@ -160,6 +168,8 @@ func (s *Server) Handler() http.Handler {
 		_, _ = writer.Write([]byte("ok\n"))
 	})
 	mux.HandleFunc("GET /api/build", s.buildStamp)
+	mux.HandleFunc("GET /api/fleet", s.boundRead(s.fleet))
+	mux.HandleFunc("GET /api/debug/cache", s.boundRead(s.cacheStats))
 	mux.HandleFunc("GET /", s.asset)
 	return limitBodyTime(securityHeaders(s.accessBoundary(mux)), s.requestBodyTime)
 }
