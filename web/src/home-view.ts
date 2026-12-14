@@ -68,6 +68,8 @@ interface HomeViewActions {
   onShared?: () => void;
   // onTheme cycles auto, light and dark.
   onTheme?: () => void;
+  // onFleet opens the fleet screen.
+  onFleet?: () => void;
   onShowAll: () => void;
   onShowBlocked: () => void;
   onShowError?: () => void;
@@ -375,6 +377,13 @@ export class HomeView {
     this.#sharedAction = new SharedFilesAction(this.#document, () => actions.onShared?.(), "home-shared");
     const connectionButtons = element(this.#document, "div", "home-connection-buttons");
     connectionButtons.append(this.#sharedAction.element);
+    if (actions.onFleet) {
+      const fleetAction = element(this.#document, "button", "home-fleet", "Fleet");
+      fleetAction.type = "button";
+      fleetAction.setAttribute("aria-label", "Open the fleet");
+      fleetAction.addEventListener("click", () => actions.onFleet?.());
+      connectionButtons.append(fleetAction);
+    }
     if (actions.onTheme) {
       const themeAction = element(this.#document, "button", "home-theme", "◐");
       themeAction.type = "button";

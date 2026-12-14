@@ -64,7 +64,7 @@ func TestFleetCardCarriesContextAndCost(t *testing.T) {
 	home := fleetHome(t, 2000)
 	application := &Server{home: home, chatCache: chat.NewCache(0)}
 	now := time.Date(2026, 12, 12, 10, 5, 0, 0, time.UTC)
-	card := application.card(fleetAgent(home), "tui", map[string]int{"deepseek/deepseek-flash": 2000}, now)
+	card := application.card(fleetAgent(home), "tui", map[string]int{"deepseek/deepseek-flash": 2000}, now, "Root Agent", "1")
 
 	if card.Agent != "pi" || card.Status != "working" {
 		t.Fatalf("card = %+v", card)
@@ -89,7 +89,7 @@ func TestFleetCardWithoutSessionStaysMinimal(t *testing.T) {
 	application := &Server{home: home, chatCache: chat.NewCache(0)}
 	agent := fleetAgent(home)
 	agent.AgentSession = nil
-	card := application.card(agent, "tui", map[string]int{}, time.Now())
+	card := application.card(agent, "tui", map[string]int{}, time.Now(), "", "")
 	if card.Model != "" || card.ContextUsed != 0 || card.ContextPercent != 0 {
 		t.Fatalf("card = %+v", card)
 	}
@@ -103,7 +103,7 @@ func TestFleetCardIgnoresPathsOutsideSessions(t *testing.T) {
 	application := &Server{home: home, chatCache: chat.NewCache(0)}
 	agent := fleetAgent(home)
 	agent.AgentSession = &herdr.AgentSession{Kind: "path", Value: "/etc/passwd"}
-	card := application.card(agent, "tui", map[string]int{}, time.Now())
+	card := application.card(agent, "tui", map[string]int{}, time.Now(), "", "")
 	if card.Model != "" {
 		t.Fatalf("read a file outside the session directory: %+v", card)
 	}

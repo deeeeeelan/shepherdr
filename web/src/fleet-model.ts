@@ -6,6 +6,9 @@ export interface FleetCard {
   pane: string;
   terminal: string;
   workspace: string;
+  workspaceLabel?: string;
+  tabLabel?: string;
+  title?: string;
   herdr: string;
   agent?: string;
   status: string;
@@ -44,6 +47,9 @@ function parseCard(value: unknown): FleetCard | undefined {
     costTurn: numberOr(value.cost_turn, 0),
   };
   if (typeof value.agent === "string") card.agent = value.agent;
+  if (typeof value.workspace_label === "string") card.workspaceLabel = value.workspace_label;
+  if (typeof value.tab_label === "string") card.tabLabel = value.tab_label;
+  if (typeof value.title === "string") card.title = value.title;
   if (typeof value.model === "string") card.model = value.model;
   if (typeof value.provider === "string") card.provider = value.provider;
   if (typeof value.last_event === "string") card.lastEvent = value.last_event;
@@ -97,4 +103,32 @@ export function stalledText(card: FleetCard | undefined): string {
   if (!card || card.stalledSeconds === undefined || card.stalledSeconds <= 0) return "";
   const minutes = Math.floor(card.stalledSeconds / 60);
   return minutes >= 1 ? `quiet ${minutes}m` : `quiet ${card.stalledSeconds}s`;
+}
+
+// attentionRank orders a fleet the way a person triages it: blocked first, then
+// an agent that has gone quiet while working, then live work, then the rest.
+export function attentionRank(card: FleetCard): number {
+  if (card.status === "blocked") return 0;
+  if (card.status === "working" && (card.stalledSeconds ?? 0) > 0) return 1;
+  if (card.status === "working") return 2;
+  if (card.status === "done") return 3;
+  if (card.status === "idle") return 4;
+  return 5;
+}
+
+export function sortFleet(cards: readonly FleetCard[]): FleetCard[] {
+  return [...cards].sort((left, right) => {
+    const rank = attentionRank(left) - attentionRank(right);
+    if (rank !== 0) return rank;
+    const quiet = (right.stalledSeconds ?? 0) - (left.stalledSeconds ?? 0);
+    if (quiet !== 0) return quiet;
+    const workspace = left.workspace.localeCompare(right.workspace);
+    if (workspace !== 0) return workspace;
+    return left.pane.localeCompare(right.pane);
+  });
+}
+
+// needsAttention counts what a person must look at, for a badge.
+export function needsAttention(cards: readonly FleetCard[]): number {
+  return cards.filter((card) => attentionRank(card) <= 1).length;
 }

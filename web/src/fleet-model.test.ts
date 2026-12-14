@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { contextLevel, fleetBadge, parseFleet, stalledText } from "./fleet-model";
+import { attentionRank, contextLevel, fleetBadge, needsAttention, parseFleet, sortFleet, stalledText } from "./fleet-model";
 
 const payload = {
   herdr: "tui",
@@ -71,4 +71,20 @@ test("a quiet agent says how long", () => {
   const fleet = parseFleet(payload);
   assert.equal(stalledText(fleet.get("w2:p2")), "quiet 7m");
   assert.equal(stalledText(fleet.get("w1:p2")), "");
+});
+
+test("the fleet sorts what needs a person first", () => {
+  const cards = [
+    { pane: "w4", status: "idle", contextLimit: 0 },
+    { pane: "w3", status: "working", contextLimit: 0 },
+    { pane: "w2", status: "blocked", contextLimit: 0 },
+    { pane: "w1", status: "working", contextLimit: 0, stalledSeconds: 300 },
+    { pane: "w5", status: "done", contextLimit: 0 },
+  ].map((card) => ({
+    terminal: "", workspace: card.pane, herdr: "tui", contextUsed: 0, contextPercent: 0, costTurn: 0, ...card,
+  }));
+  assert.deepEqual(sortFleet(cards).map((card) => card.pane), ["w2", "w1", "w3", "w5", "w4"]);
+  assert.equal(needsAttention(cards), 2);
+  assert.equal(attentionRank(cards[2]), 0);
+  assert.equal(attentionRank(cards[3]), 1);
 });

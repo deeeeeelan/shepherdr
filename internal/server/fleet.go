@@ -19,6 +19,9 @@ type paneCard struct {
 	Pane           string  `json:"pane"`
 	Terminal       string  `json:"terminal"`
 	Workspace      string  `json:"workspace"`
+	WorkspaceLabel string  `json:"workspace_label,omitempty"`
+	TabLabel       string  `json:"tab_label,omitempty"`
+	Title          string  `json:"title,omitempty"`
 	Herdr          string  `json:"herdr"`
 	Agent          string  `json:"agent,omitempty"`
 	Status         string  `json:"status"`
@@ -54,8 +57,16 @@ func (s *Server) fleet(writer http.ResponseWriter, request *http.Request) {
 		if state.Connection != herdr.ConnectionLive || state.LastKnown {
 			return
 		}
+		workspaces := map[string]string{}
+		for _, workspace := range state.Snapshot.Workspaces {
+			workspaces[workspace.WorkspaceID] = workspace.Label
+		}
+		tabs := map[string]string{}
+		for _, tab := range state.Snapshot.Tabs {
+			tabs[tab.TabID] = tab.Label
+		}
 		for _, agent := range state.Snapshot.Agents {
-			cards = append(cards, s.card(agent, backend, limits, now))
+			cards = append(cards, s.card(agent, backend, limits, now, workspaces[agent.WorkspaceID], tabs[agent.TabID]))
 		}
 	}
 	switch name {
@@ -74,13 +85,18 @@ func (s *Server) fleet(writer http.ResponseWriter, request *http.Request) {
 	writeChatJSON(writer, http.StatusOK, fleetResponse{Herdr: name, Cards: cards})
 }
 
-func (s *Server) card(agent herdr.AgentInfo, backend string, limits map[string]int, now time.Time) paneCard {
+func (s *Server) card(agent herdr.AgentInfo, backend string, limits map[string]int, now time.Time, workspaceLabel, tabLabel string) paneCard {
 	card := paneCard{
-		Pane:      agent.PaneID,
-		Terminal:  agent.TerminalID,
-		Workspace: agent.WorkspaceID,
-		Herdr:     backend,
-		Status:    string(agent.AgentStatus),
+		Pane:           agent.PaneID,
+		Terminal:       agent.TerminalID,
+		Workspace:      agent.WorkspaceID,
+		WorkspaceLabel: workspaceLabel,
+		TabLabel:       tabLabel,
+		Herdr:          backend,
+		Status:         string(agent.AgentStatus),
+	}
+	if agent.Title != nil {
+		card.Title = *agent.Title
 	}
 	if agent.Agent != nil {
 		card.Agent = *agent.Agent

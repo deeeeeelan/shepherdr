@@ -3270,3 +3270,116 @@ textarea::placeholder {
 .terminal-fleet-quiet {
   color: var(--idle);
 }
+
+/* Fleet: every pane as one card, triaged. */
+.fleet-screen {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--paper);
+  height: 100dvh;
+}
+
+.fleet-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem 0.75rem calc(1rem + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.fleet-empty {
+  margin: auto;
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+}
+
+.fleet-card {
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-1);
+  padding: 0.7rem 0.8rem;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.fleet-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.fleet-card-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fleet-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--line-strong);
+  flex: 0 0 auto;
+}
+
+.fleet-dot-working { background: var(--working); }
+.fleet-dot-blocked { background: var(--blocked); }
+.fleet-dot-idle { background: var(--idle); }
+.fleet-dot-done { background: var(--done); }
+.fleet-dot-unknown { background: var(--line-strong); }
+
+.fleet-card-meta,
+.fleet-card-line {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.fleet-card-quiet {
+  color: var(--idle);
+}
+
+.fleet-card-actions {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.15rem;
+}
+
+.fleet-chat {
+  border: none;
+  border-radius: 20px;
+  padding: 0.4rem 0.9rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.fleet-terminal {
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  padding: 0.4rem 0.9rem;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.8rem;
+}
+
+.home-fleet {
+  min-height: 32px;
+  padding: 0.25rem 0.6rem;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--paper-raised);
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+}

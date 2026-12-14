@@ -41,6 +41,23 @@ Rules:
 
 Budget is 32 MB, reported by `GET /api/debug/cache` with hits and misses.
 
+## Fleet screen
+
+`#fleet` lists every pane as a card, ordered by attention:
+
+| Rank | State |
+| --- | --- |
+| 1 | blocked |
+| 2 | working and quiet past two minutes |
+| 3 | working |
+| 4 | done |
+| 5 | idle |
+| 6 | unknown |
+
+A card carries the pane title, `ctx %` and last turn cost, a line with status and
+agent, then Chat and Terminal actions. Cards refresh every four seconds, and the
+page keeps its place across a tab resume. Home opens it with the Fleet button.
+
 ## Client use
 
 | Where | Reads | Interval |

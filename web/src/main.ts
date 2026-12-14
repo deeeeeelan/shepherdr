@@ -41,7 +41,8 @@ import {
 import { parseCompleteHomeState } from "./home-parser";
 import { closeTerminalWhileCached, TerminalPage } from "./terminal-page";
 import { BuildWatch, fetchBuildId } from "./build-stamp";
-import { fetchFleet, type Fleet } from "./fleet-model";
+import { fetchFleet, type Fleet, type FleetCard } from "./fleet-model";
+import { FleetPage } from "./fleet-view";
 import { applyTheme, nextTheme, readTheme, themeLabel, watchSystemTheme } from "./theme";
 import { ChatPage } from "./chat-view";
 import { chatHash, parseChatRoute, type ChatRoute } from "./chat-route";
@@ -141,6 +142,21 @@ let renderedTerminalPane: string | undefined;
 let renderedTerminalHerdr: TerminalRoute["herdr"] | undefined;
 let terminalPage: TerminalPage | undefined;
 let chatPage: ChatPage | undefined;
+let fleetPage: FleetPage | undefined;
+
+function fleetRouteActive(): boolean {
+  return window.location.hash === "#fleet";
+}
+
+function openFleetCardChat(card: FleetCard): void {
+  const herdr = card.herdr === "core" ? "core" : "tui";
+  window.location.hash = chatHash(herdr, card.pane, card.terminal);
+}
+
+function openFleetCardTerminal(card: FleetCard): void {
+  const herdr = card.herdr === "core" ? "core" : "tui";
+  window.location.hash = terminalHash(herdr, card.pane, card.terminal);
+}
 type AppAccessMode = HomeAccessMode;
 let trustRoute = hasInvitationFragment(window.location.hash);
 let trustToken = invitationToken(window.location.hash);
@@ -202,6 +218,7 @@ const homeView = new HomeView(app, {
   onNotifications: () => notifications.openSettings(),
   onShared: () => openSharedFiles(),
   onTheme: cycleTheme,
+  onFleet: () => { window.location.hash = "fleet"; },
   onShowAll: showAllTerminals,
   onShowBlocked: () => showStatusTerminals("blocked"),
   onShowError: () => showStatusTerminals("error"),
@@ -470,7 +487,7 @@ function terminalPaneFromHash(): string | undefined {
 // with Home; the route keeps its own page.
 function routePageActive(): boolean {
   const hash = window.location.hash;
-  return parseChatRoute(hash) !== undefined || terminalPaneFromHash() !== undefined || parseSharedRoute(hash) !== undefined;
+  return fleetRouteActive() || parseChatRoute(hash) !== undefined || terminalPaneFromHash() !== undefined || parseSharedRoute(hash) !== undefined;
 }
 
 function homeInterfaceActive(): boolean {
@@ -617,6 +634,11 @@ function render(): void {
     accessController.renderChecking(app);
     return;
   }
+  if (fleetRouteActive()) {
+    renderFleetPage();
+    return;
+  }
+  closeFleetPage();
   const chatRoute = parseChatRoute(window.location.hash);
   if (chatRoute) {
     renderChatPage(chatRoute);
@@ -650,6 +672,26 @@ function render(): void {
   } else {
     renderHome();
   }
+}
+
+function closeFleetPage(): void {
+  fleetPage?.destroy();
+  fleetPage = undefined;
+}
+
+function renderFleetPage(): void {
+  if (fleetPage) return;
+  chatPage?.destroy();
+  chatPage = undefined;
+  terminalPage?.destroy();
+  terminalPage = undefined;
+  closeSharedPage();
+  fleetPage = new FleetPage(app, {
+    onHome: () => { window.location.hash = ""; },
+    onChat: openFleetCardChat,
+    onTerminal: openFleetCardTerminal,
+    load: fetchFleet,
+  });
 }
 
 function closeChatPage(): void {
