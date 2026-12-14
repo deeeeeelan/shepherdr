@@ -41,7 +41,7 @@ import {
 import { parseCompleteHomeState } from "./home-parser";
 import { closeTerminalWhileCached, TerminalPage } from "./terminal-page";
 import { BuildWatch, fetchBuildId } from "./build-stamp";
-import { fetchFleet, type Fleet, type FleetCard } from "./fleet-model";
+import { fetchFleet, needsAttention, type Fleet, type FleetCard } from "./fleet-model";
 import { FleetPage } from "./fleet-view";
 import { applyTheme, nextTheme, readTheme, themeLabel, watchSystemTheme } from "./theme";
 import { ChatPage } from "./chat-view";
@@ -699,6 +699,8 @@ function closeChatPage(): void {
   chatPage = undefined;
 }
 
+let chatSessionKey = "";
+
 function renderChatPage(route: ChatRoute): void {
   const herdr = route.herdr === "core" ? "core" : "tui";
   const entry = findTerminal(sides[herdr].home, route.paneID);
@@ -708,20 +710,30 @@ function renderChatPage(route: ChatRoute): void {
     window.location.hash = "";
     return;
   }
-  if (chatPage?.herdr === herdr && chatPage.paneID === route.paneID && chatPage.terminalID === terminalID) {
+  const routeKey = `${route.session ?? ""}`;
+  if (chatPage?.herdr === herdr && chatPage.paneID === route.paneID && chatPage.terminalID === terminalID && chatSessionKey === routeKey) {
     chatPage.updateTarget(title);
     return;
   }
+  chatSessionKey = routeKey;
   terminalPage?.destroy();
   terminalPage = undefined;
   closeChatPage();
-  chatPage = new ChatPage(app, { herdr, paneID: route.paneID, terminalID }, {
+  chatPage = new ChatPage(app, {
+    herdr,
+    paneID: route.paneID,
+    terminalID,
+    ...(route.session !== undefined ? { session: route.session } : {}),
+  }, {
     title,
     ...(entry?.terminal.agent?.status ? { subtitle: entry.terminal.agent.status } : {}),
     onHome: () => { window.location.hash = ""; },
     onTerminal: () => { window.location.hash = terminalHash(herdr, route.paneID, terminalID); },
     onTheme: cycleTheme,
     themeLabel: () => themeLabel(themeChoice),
+    onPickSession: (file) => {
+      window.location.hash = chatHash(herdr, route.paneID, terminalID, file);
+    },
   });
 }
 
@@ -757,6 +769,8 @@ function renderHome(): void {
     state,
     suggestedFolders: suggestedFolders(sides),
     fleet,
+    attention: needsAttention([...fleet.values()]),
+    blocked: [...fleet.values()].some((card) => card.status === "blocked"),
   });
   homeView.setSharedCount(unseenCount(sharedFiles ?? []));
   syncSharedView();

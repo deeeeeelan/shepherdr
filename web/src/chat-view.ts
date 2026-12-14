@@ -2,6 +2,7 @@ import {
   ChatPoller,
   fetchChatModels,
   fetchChatPage,
+  fetchPiSessions,
   mergeChatMessages,
   modelLabel,
   modelReference,
@@ -60,6 +61,9 @@ interface ChatPageOptions {
   // onTheme cycles auto, light and dark. themeLabel names the current choice.
   onTheme?(): void;
   themeLabel?(): string;
+  // onPickSession opens another pi conversation for this pane, or the live one
+  // when file is undefined.
+  onPickSession?(file: string | undefined): void;
 }
 
 function element<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -136,6 +140,10 @@ export class ChatPage {
   #compactAction: HTMLButtonElement | undefined;
   #contextAction: HTMLButtonElement | undefined;
   #contextTimer: number | undefined;
+  #conversationAction: HTMLButtonElement | undefined;
+  #sessionSheet: HTMLElement | undefined;
+  #live = true;
+  #onPickSession: ((file: string | undefined) => void) | undefined;
   #loading: HTMLElement | undefined;
   #start = 0;
   #hasMore = true;
@@ -153,6 +161,7 @@ export class ChatPage {
   constructor(host: HTMLElement, target: ChatTarget, options: ChatPageOptions) {
     this.#host = host;
     this.#target = target;
+    this.#onPickSession = options.onPickSession;
     this.paneID = target.paneID;
     this.terminalID = target.terminalID;
     this.herdr = target.herdr === "core" ? "core" : "tui";
@@ -161,7 +170,9 @@ export class ChatPage {
     const heading = element("h1", undefined, options.title);
     this.#status = element("span", "terminal-connection", "connecting");
     title.append(heading, this.#status);
-    header.append(action("Home", options.onHome, "terminal-home"), title);
+    this.#conversationAction = action("live", () => this.#toggleSessions(), "chat-conversation-action");
+    this.#conversationAction.setAttribute("aria-label", "Switch pi conversation");
+    header.append(action("Home", options.onHome, "terminal-home"), title, this.#conversationAction);
     this.#modelAction = action("model", () => void this.#openModels(), "chat-model-action");
     this.#modelAction.hidden = true;
     if (options.onTerminal) {
@@ -215,6 +226,7 @@ export class ChatPage {
       },
       onMessages: (incoming, poll) => {
         if (poll.agent) this.#agent = poll.agent;
+        this.#setLive(poll.live);
         this.#messages = mergeChatMessages(this.#messages, incoming);
         this.#showEmpty(poll);
         this.#renderNew();
@@ -441,6 +453,78 @@ export class ChatPage {
     if (!pi) return;
     this.#modelAction.textContent = this.#model ?? "model";
     this.#modelAction.setAttribute("aria-label", `Model: ${this.#model ?? "unknown"}. Switch model.`);
+  }
+
+  // #setLive turns the composer off while reading an earlier conversation:
+  // sending would otherwise write into the live session this page no longer shows.
+  #setLive(live: boolean): void {
+    if (live === this.#live) return;
+    this.#live = live;
+    if (this.#composer) {
+      this.#composer.disabled = !live;
+      this.#composer.placeholder = live ? "Message the agent" : "Viewing an earlier conversation";
+    }
+    if (this.#send) this.#send.disabled = !live;
+    if (this.#conversationAction) {
+      this.#conversationAction.textContent = live ? "live" : "history";
+      this.#conversationAction.classList.toggle("chat-conversation-history", !live);
+    }
+    if (!live) {
+      if (this.#modelAction) this.#modelAction.hidden = true;
+      if (this.#contextAction) this.#contextAction.hidden = true;
+    } else {
+      this.#updateModelAction();
+    }
+  }
+
+  // #toggleSessions offers pi's conversations for this pane's working directory.
+  async #toggleSessions(): Promise<void> {
+    if (this.#sessionSheet) {
+      this.#sessionSheet.remove();
+      this.#sessionSheet = undefined;
+      return;
+    }
+    if (!this.#onPickSession) return;
+    const sheet = element("section", "chat-model-sheet chat-session-sheet");
+    sheet.setAttribute("aria-label", "Switch conversation");
+    const head = element("div", "chat-model-head");
+    head.append(element("strong", undefined, "Conversations"));
+    head.append(action("Close", () => { sheet.remove(); this.#sessionSheet = undefined; }, "chat-model-close"));
+    sheet.append(head);
+    const list = element("div", "chat-model-list");
+    list.append(element("p", "chat-model-note", "Loading conversations…"));
+    sheet.append(list);
+    this.#host.append(sheet);
+    this.#sessionSheet = sheet;
+
+    const listing = await fetchPiSessions(this.#target);
+    if (!listing) {
+      list.replaceChildren(element("p", "chat-model-note", "Conversations unavailable."));
+      return;
+    }
+    if (listing.sessions.length === 0) {
+      list.replaceChildren(element("p", "chat-model-note", "No conversations for this path."));
+      return;
+    }
+    const nodes: HTMLElement[] = [];
+    for (const entry of listing.sessions) {
+      const title = entry.title && entry.title !== "" ? entry.title : entry.file;
+      const item = action(title, () => this.#chooseSession(entry.live === true ? undefined : entry.file), "chat-model-item chat-session-item");
+      if (entry.live === true) item.classList.add("chat-model-current");
+      const when = entry.updated ? new Date(entry.updated).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+      const meta = [entry.live === true ? "live" : when, entry.model, `${entry.messages} msgs`, entry.cost > 0 ? `$${entry.cost.toFixed(3)}` : ""]
+        .filter(Boolean)
+        .join(" · ");
+      item.append(element("span", "chat-model-id", meta));
+      nodes.push(item);
+    }
+    list.replaceChildren(...nodes);
+  }
+
+  #chooseSession(file: string | undefined): void {
+    this.#sessionSheet?.remove();
+    this.#sessionSheet = undefined;
+    this.#onPickSession?.(file);
   }
 
   // #refreshContext keeps the context chip honest: one cheap fleet read.

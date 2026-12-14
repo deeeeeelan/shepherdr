@@ -58,6 +58,28 @@ A card carries the pane title, `ctx %` and last turn cost, a line with status an
 agent, then Chat and Terminal actions. Cards refresh every four seconds, and the
 page keeps its place across a tab resume. Home opens it with the Fleet button.
 
+## Fleet badge
+
+The Home Fleet button reads `Fleet · N` when N panes want a person: blocked, or
+working and quiet. It turns red for a blocked pane, amber for a quiet one.
+
+## Conversations by path
+
+pi stores one folder of conversations per working directory, named by stripping
+the leading separator, turning slashes and colons into dashes, and wrapping the
+result in double dashes. `GET /api/pi/sessions` resolves a pane's cwd from the
+Herdr snapshot, lists that folder newest first, and marks the live file.
+
+| Query | Effect |
+| --- | --- |
+| `GET /api/chat?session=<file>` | reads that conversation instead of the live one |
+| `session` missing | live conversation |
+| name with `/`, `\`, `..`, or another extension | refused |
+
+The chat header shows `live` or `history`. In history the composer is disabled
+with "Viewing an earlier conversation", because sending would write into the live
+session the page no longer shows.
+
 ## Client use
 
 | Where | Reads | Interval |

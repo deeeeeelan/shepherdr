@@ -24,6 +24,9 @@ export interface ChatPoll {
   cursor: number;
   start: number;
   hasMore: boolean;
+  // session is the file on screen; live is false for an earlier conversation.
+  session?: string;
+  live: boolean;
   messages: ChatMessage[];
   reason?: string;
 }
@@ -32,6 +35,7 @@ export interface ChatTarget {
   herdr: Herdr | "unknown";
   paneID: string;
   terminalID: string;
+  session?: string;
 }
 
 const pollInterval = 2000;
@@ -45,6 +49,7 @@ export function chatRequestURL(target: ChatTarget, after: number, before?: numbe
   if (before !== undefined) parameters.set("before", String(before));
   else parameters.set("after", String(after));
   if (limit !== undefined) parameters.set("limit", String(limit));
+  if (target.session !== undefined) parameters.set("session", target.session);
   return `/api/chat?${parameters.toString()}`;
 }
 
@@ -125,8 +130,10 @@ export function parseChatPoll(value: unknown): ChatPoll | undefined {
     messages,
     start: typeof value.start === "number" ? value.start : 0,
     hasMore: value.has_more === true,
+    live: value.live !== false,
   };
   if (typeof value.agent === "string") poll.agent = value.agent;
+  if (typeof value.session === "string") poll.session = value.session;
   if (typeof value.reason === "string") poll.reason = value.reason;
   return poll;
 }
@@ -306,4 +313,64 @@ export class ChatPoller {
     if (this.#stopped) return;
     this.#timer = window.setTimeout(() => void this.#poll(), pollInterval);
   }
+}
+
+export interface PiSession {
+  file: string;
+  title?: string;
+  started?: string;
+  updated?: string;
+  messages: number;
+  model?: string;
+  cost: number;
+  live?: boolean;
+}
+
+export interface PiSessions {
+  cwd: string;
+  live?: string;
+  sessions: PiSession[];
+}
+
+export async function fetchPiSessions(target: ChatTarget): Promise<PiSessions | undefined> {
+  const parameters = new URLSearchParams({
+    herdr: target.herdr === "core" ? "core" : "tui",
+    pane: target.paneID,
+    terminal: target.terminalID,
+  });
+  try {
+    const response = await fetch(`/api/pi/sessions?${parameters.toString()}`, {
+      credentials: "same-origin",
+      headers: { accept: "application/json" },
+    });
+    if (!response.ok) return undefined;
+    const body: unknown = await response.json();
+    if (!isRecord(body) || !Array.isArray(body.sessions)) return undefined;
+    const sessions: PiSession[] = [];
+    for (const raw of body.sessions) {
+      if (!isRecord(raw) || typeof raw.file !== "string") continue;
+      const session: PiSession = {
+        file: raw.file,
+        messages: numberOrValue(raw.messages),
+        cost: numberOrValue(raw.cost),
+      };
+      if (typeof raw.title === "string") session.title = raw.title;
+      if (typeof raw.started === "string") session.started = raw.started;
+      if (typeof raw.updated === "string") session.updated = raw.updated;
+      if (typeof raw.model === "string") session.model = raw.model;
+      if (raw.live === true) session.live = true;
+      sessions.push(session);
+    }
+    return {
+      cwd: typeof body.cwd === "string" ? body.cwd : "",
+      ...(typeof body.live === "string" ? { live: body.live } : {}),
+      sessions,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+function numberOrValue(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }

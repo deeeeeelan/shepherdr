@@ -102,6 +102,10 @@ export interface HomeViewRender {
   suggestedFolders: string[];
   // fleet carries per-pane model, context and cost, when it has arrived.
   fleet?: Fleet;
+  // attention counts panes that want a person, for the Fleet button.
+  attention?: number;
+  // blocked is set when at least one of them is blocked, not merely quiet.
+  blocked?: boolean;
 }
 
 interface WorkspaceNodes {
@@ -301,6 +305,7 @@ export class HomeView {
   readonly #herdrSwitch: HTMLElement;
   readonly #herdrSwitchButtons: ReadonlyMap<Herdr, HTMLButtonElement>;
   readonly #notificationsAction: HTMLButtonElement;
+  #fleetAction: HTMLButtonElement | undefined;
   readonly #sharedAction: SharedFilesAction;
   readonly #homeTools: HTMLElement;
   readonly #loading: HTMLElement;
@@ -383,6 +388,7 @@ export class HomeView {
       fleetAction.setAttribute("aria-label", "Open the fleet");
       fleetAction.addEventListener("click", () => actions.onFleet?.());
       connectionButtons.append(fleetAction);
+      this.#fleetAction = fleetAction;
     }
     if (actions.onTheme) {
       const themeAction = element(this.#document, "button", "home-theme", "◐");
@@ -571,6 +577,7 @@ export class HomeView {
     const focusAnchor = model.herdr === "core" && this.#lastRender?.herdr === "core" ? this.#focusAnchor() : undefined;
     if (this.#lastRender && this.#lastRender.herdr !== model.herdr) this.#forgetShownHerdr();
     this.#lastRender = model.restore ? { ...model, restore: undefined } : model;
+    this.#updateFleetButton(model);
     this.#renderedSpaceTabs = new Set();
     this.#renderedPinnedSpaces = new Set();
     this.#renderedTabRows = new Set();
@@ -1869,6 +1876,18 @@ export class HomeView {
   // A tab row shows its tab's name, with its one terminal's title, agent and
   // status beneath.
   // #updateFleetLine shows model, context and quiet time when they are known.
+  // #updateFleetButton shows how many panes want a person, red for a block.
+  #updateFleetButton(model: HomeViewRender): void {
+    if (!this.#fleetAction) return;
+    const attention = model.attention ?? 0;
+    setText(this.#fleetAction, attention > 0 ? `Fleet · ${attention}` : "Fleet");
+    setClass(
+      this.#fleetAction,
+      model.blocked === true ? "home-fleet home-fleet-blocked" : attention > 0 ? "home-fleet home-fleet-attention" : "home-fleet",
+    );
+    setAttribute(this.#fleetAction, "aria-label", attention > 0 ? `Open the fleet, ${attention} needs attention` : "Open the fleet");
+  }
+
   #updateFleetLine(nodes: RowNodes, entry: TerminalEntry): void {
     const card = this.#lastRender?.fleet?.get(entry.terminal.pane_id);
     const badge = fleetBadge(card);

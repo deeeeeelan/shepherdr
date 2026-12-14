@@ -18,6 +18,7 @@ import (
 type chatResponse struct {
 	Source   string         `json:"source"`
 	Session  string         `json:"session,omitempty"`
+	Live     bool           `json:"live"`
 	Agent    string         `json:"agent,omitempty"`
 	Cursor   int64          `json:"cursor"`
 	Start    int64          `json:"start"`
@@ -182,6 +183,19 @@ func (s *Server) chatMessages(writer http.ResponseWriter, request *http.Request)
 		writeChatJSON(writer, http.StatusOK, chatResponse{Reason: "unsupported session", Agent: agent, Cursor: after, Messages: []chat.Message{}})
 		return
 	}
+	livePath := path
+	live := true
+	if requested := request.URL.Query().Get("session"); requested != "" {
+		elsewhere, ok := chat.SessionPath(filepath.Dir(livePath), requested)
+		if !ok {
+			writeChatError(writer, http.StatusBadRequest, "That conversation is not available here")
+			return
+		}
+		if elsewhere != livePath {
+			path = elsewhere
+			live = false
+		}
+	}
 	limit := chat.DefaultPageSize
 	if raw := request.URL.Query().Get("limit"); raw != "" {
 		parsed, parseErr := strconv.Atoi(raw)
@@ -222,6 +236,8 @@ func (s *Server) chatMessages(writer http.ResponseWriter, request *http.Request)
 	writeChatJSON(writer, http.StatusOK, chatResponse{
 		Source:   "session",
 		Agent:    agent,
+		Session:  filepath.Base(path),
+		Live:     live,
 		Cursor:   page.End,
 		Start:    page.Start,
 		HasMore:  before >= 0 && page.Start > 0 || before < 0 && after == 0 && page.Start > 0,

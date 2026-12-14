@@ -3383,3 +3383,35 @@ textarea::placeholder {
   color: var(--ink-muted);
   font-size: 0.72rem;
 }
+
+.home-fleet-attention {
+  color: var(--idle);
+  border-color: var(--idle);
+}
+
+.home-fleet-blocked {
+  color: var(--blocked);
+  border-color: var(--blocked);
+  font-weight: 600;
+}
+
+/* Conversation picker: pi keeps one conversation per working directory. */
+.chat-conversation-action {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.7rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  background: transparent;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.chat-conversation-history {
+  color: var(--idle);
+  border-color: var(--idle);
+}
+
+.chat-session-item .chat-model-id {
+  white-space: normal;
+}
