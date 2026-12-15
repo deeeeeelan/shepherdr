@@ -402,7 +402,7 @@ test("exact notification route prefers valid current state over stale selection"
 
 test("push worker shows plain workspace names and safely handles payload fallback", async () => {
   const worker = serviceWorkerHarness();
-  assert.equal(worker.listenerNames(), "activate,install,notificationclick,push");
+  assert.equal(worker.listenerNames(), "activate,fetch,install,notificationclick,push");
   await worker.lifecycle("install");
   await worker.lifecycle("activate");
   assert.equal(worker.skipped(), 1);

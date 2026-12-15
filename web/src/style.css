@@ -3470,3 +3470,21 @@ textarea::placeholder {
 .chat-session-new:disabled {
   opacity: 0.55;
 }
+
+/* Offered only when the browser says the app can be installed. */
+.install-app {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  z-index: 45;
+  border: none;
+  border-radius: 20px;
+  padding: 0.5rem 1rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  box-shadow: var(--shadow-2);
+}

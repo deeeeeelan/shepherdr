@@ -15,7 +15,11 @@ for (const name of [
   "icon.svg",
   "icon-192.png",
   "icon-512.png",
+  "icon-maskable-192.png",
+  "icon-maskable-512.png",
   "apple-touch-icon.png",
+  "screenshot-home.png",
+  "screenshot-chat.png",
 ]) {
   await copyFile(`src/${name}`, `dist/${name}`);
 }

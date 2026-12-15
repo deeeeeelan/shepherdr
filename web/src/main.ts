@@ -1088,6 +1088,33 @@ document.addEventListener("visibilitychange", () => {
   resumeHome();
 });
 
+// Installable PWA: the worker makes the app installable, and the browser's
+// install prompt is offered as a button instead of being left in the menu.
+if ("serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/service-worker.js", { scope: "/" }).catch(() => undefined);
+}
+
+let installPrompt: { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> } | undefined;
+const installButton = element("button", "install-app", "Install app");
+installButton.type = "button";
+installButton.hidden = true;
+installButton.addEventListener("click", () => {
+  const prompt = installPrompt;
+  installPrompt = undefined;
+  installButton.hidden = true;
+  void prompt?.prompt();
+});
+document.body.append(installButton);
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  installPrompt = event as unknown as { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
+  installButton.hidden = false;
+});
+window.addEventListener("appinstalled", () => {
+  installPrompt = undefined;
+  installButton.hidden = true;
+});
+
 render();
 if (!trustRoute) probeAccess();
 

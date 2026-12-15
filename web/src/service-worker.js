@@ -8,6 +8,18 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+// Fetch presence makes the app installable. Navigations stay untouched: behind
+// Cloudflare Access a navigation can answer with a redirect, and a service
+// worker may not hand a redirected response to a navigation request.
+self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
+  if (event.request.mode === "navigate") return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+  if (event.request.headers.has("range")) return;
+  event.respondWith(fetch(event.request));
+});
+
 self.addEventListener("push", (event) => {
   let payload;
   try {
