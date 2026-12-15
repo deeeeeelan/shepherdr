@@ -43,6 +43,7 @@ import { closeTerminalWhileCached, TerminalPage } from "./terminal-page";
 import { BuildWatch, fetchBuildId } from "./build-stamp";
 import { fetchFleet, needsAttention, type Fleet, type FleetCard } from "./fleet-model";
 import { FleetPage } from "./fleet-view";
+import { PwaPage } from "./pwa-view";
 import { applyTheme, nextTheme, readTheme, themeLabel, watchSystemTheme } from "./theme";
 import { ChatPage } from "./chat-view";
 import { chatHash, parseChatRoute, type ChatRoute } from "./chat-route";
@@ -143,6 +144,11 @@ let renderedTerminalHerdr: TerminalRoute["herdr"] | undefined;
 let terminalPage: TerminalPage | undefined;
 let chatPage: ChatPage | undefined;
 let fleetPage: FleetPage | undefined;
+let pwaPage: PwaPage | undefined;
+
+function pwaRouteActive(): boolean {
+  return window.location.hash === "#pwa";
+}
 
 function fleetRouteActive(): boolean {
   return window.location.hash === "#fleet";
@@ -487,7 +493,7 @@ function terminalPaneFromHash(): string | undefined {
 // with Home; the route keeps its own page.
 function routePageActive(): boolean {
   const hash = window.location.hash;
-  return fleetRouteActive() || parseChatRoute(hash) !== undefined || terminalPaneFromHash() !== undefined || parseSharedRoute(hash) !== undefined;
+  return pwaRouteActive() || fleetRouteActive() || parseChatRoute(hash) !== undefined || terminalPaneFromHash() !== undefined || parseSharedRoute(hash) !== undefined;
 }
 
 function homeInterfaceActive(): boolean {
@@ -634,6 +640,11 @@ function render(): void {
     accessController.renderChecking(app);
     return;
   }
+  if (pwaRouteActive()) {
+    renderPwaPage();
+    return;
+  }
+  closePwaPage();
   if (fleetRouteActive()) {
     renderFleetPage();
     return;
@@ -672,6 +683,21 @@ function render(): void {
   } else {
     renderHome();
   }
+}
+
+function closePwaPage(): void {
+  pwaPage?.destroy();
+  pwaPage = undefined;
+}
+
+function renderPwaPage(): void {
+  if (pwaPage) return;
+  closeFleetPage();
+  chatPage?.destroy();
+  chatPage = undefined;
+  terminalPage?.destroy();
+  terminalPage = undefined;
+  pwaPage = new PwaPage(app, () => { window.location.hash = ""; });
 }
 
 function closeFleetPage(): void {
