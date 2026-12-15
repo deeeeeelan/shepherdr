@@ -3415,3 +3415,58 @@ textarea::placeholder {
 .chat-session-item .chat-model-id {
   white-space: normal;
 }
+
+/* Conversation bar: which pi conversation this page shows, and how to switch. */
+.chat-conversation-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.35rem 0.6rem 0;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper-raised);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: left;
+  min-height: 36px;
+}
+
+.chat-conversation-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-conversation-tag {
+  flex: 0 0 auto;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.62rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 6px;
+  background: var(--tint-strong);
+  color: var(--ink-muted);
+}
+
+.chat-conversation-history .chat-conversation-tag {
+  background: var(--idle);
+  color: var(--paper-raised);
+}
+
+.chat-conversation-chevron {
+  flex: 0 0 auto;
+  color: var(--ink-muted);
+}
+
+.chat-session-new {
+  border-bottom: 1px solid var(--line) !important;
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+
+.chat-session-new:disabled {
+  opacity: 0.55;
+}

@@ -10,6 +10,7 @@ export const terminalKeySequences: Readonly<Record<string, string>> = {
   right: "\x1b[C",
   enter: "\r",
   backspace: "\x7f",
+  end: "\x1b[F",
 };
 
 export function terminalPaste(text: string): string {

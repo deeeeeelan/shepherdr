@@ -141,6 +141,8 @@ export class ChatPage {
   #contextAction: HTMLButtonElement | undefined;
   #contextTimer: number | undefined;
   #conversationAction: HTMLButtonElement | undefined;
+  #conversationTitle: HTMLElement | undefined;
+  #conversationTag: HTMLElement | undefined;
   #sessionSheet: HTMLElement | undefined;
   #live = true;
   #onPickSession: ((file: string | undefined) => void) | undefined;
@@ -170,9 +172,7 @@ export class ChatPage {
     const heading = element("h1", undefined, options.title);
     this.#status = element("span", "terminal-connection", "connecting");
     title.append(heading, this.#status);
-    this.#conversationAction = action("live", () => this.#toggleSessions(), "chat-conversation-action");
-    this.#conversationAction.setAttribute("aria-label", "Switch pi conversation");
-    header.append(action("Home", options.onHome, "terminal-home"), title, this.#conversationAction);
+    header.append(action("Home", options.onHome, "terminal-home"), title);
     this.#modelAction = action("model", () => void this.#openModels(), "chat-model-action");
     this.#modelAction.hidden = true;
     if (options.onTerminal) {
@@ -188,6 +188,19 @@ export class ChatPage {
     this.#empty = element("p", "chat-empty", "No messages yet.");
     this.#list.append(this.#empty);
     const surface = element("div", "chat-surface");
+    const bar = element("button", "chat-conversation-bar");
+    bar.type = "button";
+    bar.setAttribute("aria-label", "Switch pi conversation");
+    const barTitle = element("span", "chat-conversation-title", "Conversation");
+    const barTag = element("span", "chat-conversation-tag", "live");
+    const barChevron = element("span", "chat-conversation-chevron", "▾");
+    barChevron.setAttribute("aria-hidden", "true");
+    bar.append(barTitle, barTag, barChevron);
+    bar.addEventListener("click", () => void this.#toggleSessions());
+    this.#conversationAction = bar;
+    this.#conversationTitle = barTitle;
+    this.#conversationTag = barTag;
+    surface.append(bar);
     if (options.subtitle) surface.append(element("p", "chat-subtitle", options.subtitle));
     this.#loading = element("div", "chat-loading");
     this.#loading.hidden = true;
@@ -227,6 +240,9 @@ export class ChatPage {
       onMessages: (incoming, poll) => {
         if (poll.agent) this.#agent = poll.agent;
         this.#setLive(poll.live);
+        if (this.#conversationTitle) {
+          this.#conversationTitle.textContent = poll.title && poll.title !== "" ? poll.title : poll.session ?? "Conversation";
+        }
         this.#messages = mergeChatMessages(this.#messages, incoming);
         this.#showEmpty(poll);
         this.#renderNew();
@@ -465,10 +481,8 @@ export class ChatPage {
       this.#composer.placeholder = live ? "Message the agent" : "Viewing an earlier conversation";
     }
     if (this.#send) this.#send.disabled = !live;
-    if (this.#conversationAction) {
-      this.#conversationAction.textContent = live ? "live" : "history";
-      this.#conversationAction.classList.toggle("chat-conversation-history", !live);
-    }
+    if (this.#conversationTag) this.#conversationTag.textContent = live ? "live" : "history";
+    if (this.#conversationAction) this.#conversationAction.classList.toggle("chat-conversation-history", !live);
     if (!live) {
       if (this.#modelAction) this.#modelAction.hidden = true;
       if (this.#contextAction) this.#contextAction.hidden = true;
@@ -507,6 +521,14 @@ export class ChatPage {
       return;
     }
     const nodes: HTMLElement[] = [];
+    const create = action("＋ New conversation", () => void this.#newConversation(), "chat-model-item chat-session-new");
+    if (!this.#live) {
+      create.disabled = true;
+      create.append(element("span", "chat-model-id", "return to the live conversation first"));
+    } else {
+      create.append(element("span", "chat-model-id", "starts a fresh pi session"));
+    }
+    nodes.push(create);
     for (const entry of listing.sessions) {
       const title = entry.title && entry.title !== "" ? entry.title : entry.file;
       const item = action(title, () => this.#chooseSession(entry.live === true ? undefined : entry.file), "chat-model-item chat-session-item");
@@ -519,6 +541,21 @@ export class ChatPage {
       nodes.push(item);
     }
     list.replaceChildren(...nodes);
+  }
+
+  // #newConversation sends pi's own /new, so the fresh session is created by
+  // the harness, not by shepherdr.
+  async #newConversation(): Promise<void> {
+    if (!this.#live) return;
+    this.#sessionSheet?.remove();
+    this.#sessionSheet = undefined;
+    const result = await sendChatPrompt(this.#target, "/new");
+    if (!result.ok && this.#sendNote) {
+      this.#sendNote.hidden = false;
+      this.#sendNote.textContent = result.error ?? "New conversation failed.";
+      return;
+    }
+    this.#poller?.pollNow();
   }
 
   #chooseSession(file: string | undefined): void {

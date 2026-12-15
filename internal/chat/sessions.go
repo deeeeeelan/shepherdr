@@ -153,3 +153,36 @@ func SessionPath(directory, file string) (string, bool) {
 	}
 	return path, true
 }
+
+// SessionTitle reads only the head of one transcript and returns its first
+// user line, for the conversation picker and the chat header.
+func SessionTitle(path string) string {
+	file, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer file.Close()
+	prefix := make([]byte, 64<<10)
+	read, _ := file.Read(prefix)
+	for index, line := range strings.Split(string(prefix[:read]), "\n") {
+		if index > 200 || strings.TrimSpace(line) == "" {
+			break
+		}
+		var entry struct {
+			Type    string `json:"type"`
+			Message *struct {
+				Role    string          `json:"role"`
+				Content json.RawMessage `json:"content"`
+			} `json:"message"`
+		}
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			continue
+		}
+		if entry.Type == "message" && entry.Message != nil && entry.Message.Role == "user" {
+			if title := titleFromContent(entry.Message.Content); title != "" {
+				return title
+			}
+		}
+	}
+	return ""
+}

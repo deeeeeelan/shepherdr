@@ -18,6 +18,7 @@ import (
 type chatResponse struct {
 	Source   string         `json:"source"`
 	Session  string         `json:"session,omitempty"`
+	Title    string         `json:"title,omitempty"`
 	Live     bool           `json:"live"`
 	Agent    string         `json:"agent,omitempty"`
 	Cursor   int64          `json:"cursor"`
@@ -237,6 +238,7 @@ func (s *Server) chatMessages(writer http.ResponseWriter, request *http.Request)
 		Source:   "session",
 		Agent:    agent,
 		Session:  filepath.Base(path),
+		Title:    chat.SessionTitle(path),
 		Live:     live,
 		Cursor:   page.End,
 		Start:    page.Start,

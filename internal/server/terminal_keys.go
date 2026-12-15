@@ -26,7 +26,7 @@ type terminalKey struct {
 func (key terminalKey) canonical() (string, error) {
 	base := strings.ToLower(key.Base)
 	switch base {
-	case "enter", "return", "esc", "escape", "tab", "backspace", "bs", "left", "up", "down", "right",
+	case "enter", "return", "esc", "escape", "tab", "backspace", "bs", "left", "up", "down", "right", "end",
 		"space", "minus", "comma", "period", "slash", "backslash", "quote", "double_quote", "double-quote",
 		"semicolon", "colon", "percent", "ampersand", "backtick", "plus":
 	default:
@@ -146,6 +146,15 @@ func coreKeyName(key terminalKey) (string, error) {
 // The caller holds the same write lock as text, files and Release. Herdr owns
 // encoding and queuing; this RPC cannot atomically bind its final pane lookup
 // to our controller, or guarantee arrival order with earlier stream writes.
+// sendKey presses one canonical key. Herdr has no "end" key name, so End goes
+// in as its raw terminal sequence through pane.send_text.
+func (bridge *TerminalBridge) sendKey(ctx context.Context, paneID, key string) error {
+	if key == "end" {
+		return bridge.keys.SendText(ctx, paneID, "\x1b[F")
+	}
+	return bridge.keys.SendKeys(ctx, paneID, key)
+}
+
 func (bridge *TerminalBridge) sendTerminalKey(request *http.Request, session *terminalChildSession, lease *terminalTargetLease, key string) (terminalBatchOutcome, error) {
 	check := func() error {
 		if request.Context().Err() != nil {
@@ -189,7 +198,7 @@ func (bridge *TerminalBridge) sendTerminalKey(request *http.Request, session *te
 			return err
 		}
 		submitted = true
-		return bridge.keys.SendKeys(ctx, lease.target.pane, key)
+		return bridge.sendKey(ctx, lease.target.pane, key)
 	})
 	if err != nil {
 		if herdr.MutationMayHaveRun(err) {

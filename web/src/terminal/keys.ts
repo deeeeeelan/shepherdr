@@ -6,7 +6,7 @@ export type KeyResult = "accepted" | "not_sent" | "refused" | "unknown";
 
 export const commonKeys = [
   ["esc", "Esc"], ["tab", "Tab"], ["enter", "Enter"], ["backspace", "Backspace"],
-  ["up", "↑"], ["down", "↓"], ["left", "←"], ["right", "→"],
+  ["up", "↑"], ["down", "↓"], ["left", "←"], ["right", "→"], ["end", "End"],
 ] as const;
 export const modifierLabels: Record<KeyModifier, string> = {
   ctrl: "Ctrl", alt: "Alt / Option", shift: "Shift", super: "Super / Command",
@@ -41,6 +41,8 @@ export function validateKey(value: unknown): KeySelection | undefined {
 const coreCharacters = /^[a-zA-Z0-9`\\[\],=\-.';/ ]$/;
 
 export function coreCanSend(key: KeySelection): boolean {
+  // Herdr Core has no End key, so the picker greys it out there.
+  if (key.base === "end") return false;
   return commonKeys.some(([base]) => base === key.base) || /^f([1-9]|1[0-2])$/.test(key.base) || coreCharacters.test(key.base);
 }
 

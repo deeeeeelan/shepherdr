@@ -373,6 +373,25 @@ func (c *Client) SendKeys(ctx context.Context, paneID, key string) error {
 	}{paneID, []string{key}}, expectMutationResult("ok"))
 }
 
+// SendText writes raw terminal input into a pane. Herdr passes the text
+// through without key-name parsing, which is how sequences Herdr has no key
+// name for, such as End, reach the program.
+func (c *Client) SendText(ctx context.Context, paneID, text string) error {
+	if paneID == "" || text == "" {
+		return &MutationError{Err: errors.New("text target or text is empty")}
+	}
+	return c.mutate(ctx, "pane-send-text", "pane.send_text", struct {
+		PaneID string `json:"pane_id"`
+		Text   string `json:"text"`
+	}{paneID, text}, func(raw json.RawMessage) error {
+		if len(raw) == 0 {
+			return nil
+		}
+		var fields map[string]json.RawMessage
+		return json.Unmarshal(raw, &fields)
+	})
+}
+
 // Prompt submits text as a prompt to the agent in paneID. Herdr owns how the
 // prompt reaches the program; Shepherdr sends no keystrokes of its own.
 func (c *Client) Prompt(ctx context.Context, paneID, text string) error {

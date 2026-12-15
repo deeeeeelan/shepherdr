@@ -26,6 +26,7 @@ export interface ChatPoll {
   hasMore: boolean;
   // session is the file on screen; live is false for an earlier conversation.
   session?: string;
+  title?: string;
   live: boolean;
   messages: ChatMessage[];
   reason?: string;
@@ -134,6 +135,7 @@ export function parseChatPoll(value: unknown): ChatPoll | undefined {
   };
   if (typeof value.agent === "string") poll.agent = value.agent;
   if (typeof value.session === "string") poll.session = value.session;
+  if (typeof value.title === "string") poll.title = value.title;
   if (typeof value.reason === "string") poll.reason = value.reason;
   return poll;
 }
