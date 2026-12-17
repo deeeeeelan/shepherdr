@@ -185,7 +185,7 @@ func classifyProtectedRoute(path, method string) protectedRoute {
 			"/api/devices/invitations", "/api/devices/revoke", "/api/workspace-actions/prepare", "/api/workspace-actions",
 			"/api/terminal-actions/prepare", "/api/terminal-actions",
 			"/api/notifications/config", "/api/notifications/settings/read", "/api/notifications/settings", "/api/terminal/files",
-			"/api/chat/send",
+			"/api/chat/send", "/api/chat/files",
 			"/api/shared/delete":
 			if method == http.MethodPost || path == "/api/notifications/settings" && method == http.MethodDelete {
 				return routeProtected
@@ -203,7 +203,7 @@ func isMutationMethod(method string) bool {
 // application/octet-stream. Neither is a type a page on another site can
 // send without asking first.
 func exactMutationContentType(request *http.Request) bool {
-	if request.URL.Path == "/api/terminal/files" {
+	if request.URL.Path == "/api/terminal/files" || request.URL.Path == "/api/chat/files" {
 		return exactFileSendContentType(request)
 	}
 	return exactJSONContentType(request)

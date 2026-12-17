@@ -141,6 +141,9 @@ export class ChatPage {
   #contextAction: HTMLButtonElement | undefined;
   #contextTimer: number | undefined;
   #conversationAction: HTMLButtonElement | undefined;
+  #attachAction: HTMLButtonElement | undefined;
+  #attachInput: HTMLInputElement | undefined;
+  #workspaceID: string | undefined;
   #conversationTitle: HTMLElement | undefined;
   #conversationTag: HTMLElement | undefined;
   #sessionSheet: HTMLElement | undefined;
@@ -344,11 +347,25 @@ export class ChatPage {
         void this.#submit();
       }
     });
+    const attachInput = element("input", "chat-attach-input");
+    attachInput.type = "file";
+    attachInput.multiple = true;
+    attachInput.hidden = true;
+    attachInput.addEventListener("change", () => {
+      const files = Array.from(attachInput.files ?? []);
+      if (files.length > 0) void this.#sendFiles(files);
+    });
+    const attach = action("📎", () => attachInput.click(), "chat-attach");
+    attach.setAttribute("aria-label", "Attach files");
+    attach.title = "Attach files";
+    if (this.herdr === "core") attach.hidden = true;
     const send = element("button", "chat-send", "Send");
     send.type = "submit";
     const note = element("p", "chat-send-note", "");
     note.hidden = true;
-    form.append(field, send, note);
+    form.append(attach, attachInput, field, send, note);
+    this.#attachAction = attach;
+    this.#attachInput = attachInput;
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       void this.#submit();
@@ -471,6 +488,75 @@ export class ChatPage {
     this.#modelAction.setAttribute("aria-label", `Model: ${this.#model ?? "unknown"}. Switch model.`);
   }
 
+  // #sendFiles stages picked files and delivers their paths to the pi agent as
+  // a prompt, the same delivery the composer uses.
+  async #sendFiles(files: File[]): Promise<void> {
+    if (!this.#live) return;
+    if (this.#workspaceID === undefined) {
+      const fleet = await fetchFleet();
+      this.#workspaceID = fleet?.get(this.paneID)?.workspace;
+    }
+    const note = this.#sendNote;
+    if (this.#workspaceID === undefined) {
+      if (note) {
+        note.hidden = false;
+        note.textContent = "Files need a recognized agent with a workspace.";
+      }
+      return;
+    }
+    const text = this.#composer?.value.trim() ?? "";
+    const envelope = JSON.stringify({
+      files: files.map((file) => ({ name: file.name, size: file.size })),
+      pane_id: this.paneID,
+      takeover: false,
+      terminal_id: this.terminalID,
+      text,
+      workspace_id: this.#workspaceID,
+    });
+    if (note) note.hidden = true;
+    if (this.#attachAction) this.#attachAction.disabled = true;
+    try {
+      const response = await fetch(`/api/chat/files?herdr=${this.herdr === "core" ? "core" : "tui"}`, {
+        method: "POST",
+        body: new Blob([envelope, "\n", ...files]),
+        cache: "no-store",
+        credentials: "same-origin",
+        headers: { Accept: "application/json", "Content-Type": "application/octet-stream" },
+      });
+      let message = "Files were not sent.";
+      let result = "not_sent";
+      try {
+        const body: unknown = await response.json();
+        if (typeof body === "object" && body !== null) {
+          const record = body as Record<string, unknown>;
+          if (typeof record.message === "string") message = record.message;
+          if (typeof record.result === "string") result = record.result;
+        }
+      } catch {
+        // Keep the generic message.
+      }
+      if (response.ok && result === "forwarded") {
+        if (this.#composer) {
+          this.#composer.value = "";
+          this.#composer.style.height = "auto";
+        }
+        this.#pinned = true;
+        this.#poller?.pollNow();
+      } else if (note) {
+        note.hidden = false;
+        note.textContent = message;
+      }
+    } catch {
+      if (note) {
+        note.hidden = false;
+        note.textContent = "Files were not sent: offline.";
+      }
+    } finally {
+      if (this.#attachAction) this.#attachAction.disabled = false;
+      if (this.#attachInput) this.#attachInput.value = "";
+    }
+  }
+
   // #setLive turns the composer off while reading an earlier conversation:
   // sending would otherwise write into the live session this page no longer shows.
   #setLive(live: boolean): void {
@@ -481,6 +567,7 @@ export class ChatPage {
       this.#composer.placeholder = live ? "Message the agent" : "Viewing an earlier conversation";
     }
     if (this.#send) this.#send.disabled = !live;
+    if (this.#attachAction) this.#attachAction.hidden = !live || this.herdr === "core";
     if (this.#conversationTag) this.#conversationTag.textContent = live ? "live" : "history";
     if (this.#conversationAction) this.#conversationAction.classList.toggle("chat-conversation-history", !live);
     if (!live) {
@@ -568,6 +655,7 @@ export class ChatPage {
   async #refreshContext(): Promise<void> {
     const fleet = await fetchFleet();
     const card: FleetCard | undefined = fleet?.get(this.paneID);
+    if (card?.workspace) this.#workspaceID = card.workspace;
     const button = this.#contextAction;
     if (!button) return;
     if (!card || card.contextLimit <= 0) {

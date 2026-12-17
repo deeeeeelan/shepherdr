@@ -153,6 +153,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/chat/models", s.boundRead(s.chatModels))
 	mux.HandleFunc("GET /api/pi/sessions", s.boundRead(s.piSessions))
 	mux.HandleFunc("POST /api/chat/send", s.chatSend)
+	mux.HandleFunc("POST /api/chat/files", s.chatFileSend)
 	if s.shares != nil {
 		mux.HandleFunc("GET /api/shared/{id}", s.sharedFileResponse)
 		mux.HandleFunc("POST /api/shared/delete", s.sharedDelete)

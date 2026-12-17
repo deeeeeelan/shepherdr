@@ -3561,3 +3561,24 @@ textarea::placeholder {
   background: var(--tint);
   user-select: all;
 }
+
+/* Attach button in the chat composer, beside the text field. */
+.chat-composer {
+  grid-template-columns: auto 1fr auto;
+}
+
+.chat-attach {
+  height: 2.4rem;
+  min-width: 2.4rem;
+  padding: 0 0.5rem;
+  border-radius: 1.2rem;
+  border: 1px solid var(--line);
+  background: var(--paper-raised);
+  color: var(--ink);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.chat-send-note {
+  grid-column: 1 / -1;
+}
