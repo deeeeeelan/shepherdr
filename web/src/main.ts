@@ -219,7 +219,7 @@ const homeView = new HomeView(app, {
     lastFocusedHomePane = undefined;
     lastFocusedHomeWorkspace = workspaceID;
   },
-  onOpen: openTerminal,
+  onOpen: openPane,
   onChat: openChat,
   onOpenCreated: openCreatedTerminal,
   onNotifications: () => notifications.openSettings(),
@@ -946,6 +946,13 @@ function restoreAllTerminalsPlace(place: HomePlace): void {
   homeFocusPane = place.focusPane;
   homeFocusWorkspace = place.focusWorkspace;
   restoreHomePlace = true;
+}
+
+// openPane is a Home row tap. A pane running an agent opens its chat; a plain
+// terminal still opens the terminal page.
+function openPane(entry: TerminalEntry): void {
+  if (entry.terminal.agent !== undefined) openChat(entry);
+  else openTerminal(entry);
 }
 
 function openChat(entry: TerminalEntry): void {
