@@ -3534,3 +3534,30 @@ textarea::placeholder {
 }
 .pwa-ok .pwa-mark { color: var(--done); }
 .pwa-fail .pwa-mark, .pwa-fail .pwa-name { color: var(--blocked); }
+
+/* The trust code, large enough to read off the phone and type on a laptop. */
+.access-invitation-code {
+  display: block;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 1.6rem;
+  letter-spacing: 0.18em;
+  font-weight: 700;
+  text-align: center;
+  padding: 0.6rem 0.4rem;
+  margin: 0.4rem 0;
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  background: var(--paper-raised);
+  user-select: all;
+}
+
+.access-invitation-short {
+  display: block;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+  padding: 0.35rem 0.5rem;
+  border-radius: 8px;
+  background: var(--tint);
+  user-select: all;
+}

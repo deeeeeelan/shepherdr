@@ -1,5 +1,5 @@
 import "./style.css";
-import { AccessController, hasInvitationFragment, invitationToken, type AccessProbe } from "./access";
+import { AccessController, hasInvitationFragment, invitationPathToken, invitationToken, type AccessProbe } from "./access";
 import { HomeView } from "./home-view";
 import {
   HomeConnectionOwner,
@@ -164,14 +164,15 @@ function openFleetCardTerminal(card: FleetCard): void {
   window.location.hash = terminalHash(herdr, card.pane, card.terminal);
 }
 type AppAccessMode = HomeAccessMode;
-let trustRoute = hasInvitationFragment(window.location.hash);
-let trustToken = invitationToken(window.location.hash);
+const pathTrust = invitationPathToken(window.location.pathname);
+let trustRoute = pathTrust !== undefined || hasInvitationFragment(window.location.hash);
+let trustToken = pathTrust ?? invitationToken(window.location.hash);
 let accessMode: AppAccessMode = trustRoute ? "trust" : "checking";
 let sessionRotating = false;
 let accessProbePending = false;
 let accessProbeVersion = 0;
 let homeAuthorityReady = false;
-if (trustRoute) history.replaceState(null, "", window.location.pathname + window.location.search);
+if (trustRoute) history.replaceState(null, "", (pathTrust !== undefined ? "/" : window.location.pathname) + window.location.search);
 const accessController = new AccessController(accessNode, {
   onSessionRotated: accessSessionRotated,
   onSessionRotating: (active) => { sessionRotating = active; },
@@ -886,6 +887,13 @@ function accessSignedOut(): void {
 }
 
 function enterInvitationFromHash(): boolean {
+  const pathToken = invitationPathToken(window.location.pathname);
+  if (pathToken !== undefined) {
+    trustRoute = true;
+    trustToken = pathToken;
+    history.replaceState(null, "", "/" + window.location.search);
+    return true;
+  }
   if (!hasInvitationFragment(window.location.hash)) return false;
   cancelAccessProbe();
   trustRoute = true;

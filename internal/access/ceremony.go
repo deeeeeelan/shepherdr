@@ -145,7 +145,8 @@ func (m *Manager) BeginTrust(clientToken, invitationToken, label string) (Ceremo
 	}
 	now := m.clock.Now()
 	clientToken, clientDigest, err := normalizeCeremonyClient(clientToken)
-	if err != nil || len(invitationToken) < 40 || len(invitationToken) > 128 {
+	invitationToken = NormalizeInvitationToken(invitationToken)
+	if err != nil || len(invitationToken) < 10 || len(invitationToken) > 128 {
 		return CeremonyBegin{}, ErrInvitationGeneric
 	}
 	invitationDigest := digestToken(invitationToken)

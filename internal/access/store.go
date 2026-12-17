@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -369,8 +370,46 @@ func activeCredentialCount(state *State) int {
 	return count
 }
 
+// invitationAlphabet is Crockford base32: no I, L, O or U, so a code read off
+// one screen and typed on another cannot be confused.
+const invitationAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+// newInvitationCode returns ten characters from the invitation alphabet, fifty
+// bits. With a ten-minute expiry and a single use that is not guessable, and it
+// fits in a link a person types by hand.
+func newInvitationCode() (string, error) {
+	value, err := randomBytes(10)
+	if err != nil {
+		return "", err
+	}
+	code := make([]byte, 10)
+	for index, random := range value {
+		code[index] = invitationAlphabet[int(random)%len(invitationAlphabet)]
+	}
+	return string(code), nil
+}
+
+// NormalizeInvitationToken accepts a typed code in lower case or with dashes
+// and spaces, and leaves a legacy 43-character token untouched.
+func NormalizeInvitationToken(token string) string {
+	cleaned := strings.ToUpper(strings.NewReplacer("-", "", " ", "").Replace(strings.TrimSpace(token)))
+	if len(cleaned) == 10 {
+		valid := true
+		for _, character := range cleaned {
+			if !strings.ContainsRune(invitationAlphabet, character) {
+				valid = false
+				break
+			}
+		}
+		if valid {
+			return cleaned
+		}
+	}
+	return strings.TrimSpace(token)
+}
+
 func newInvitation(now time.Time, issuer string) (string, InvitationRecord, error) {
-	token, err := randomToken(32)
+	token, err := newInvitationCode()
 	if err != nil {
 		return "", InvitationRecord{}, err
 	}

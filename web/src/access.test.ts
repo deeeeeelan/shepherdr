@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { Window } from "happy-dom";
 
-import { AccessController, classifyProbe, hasInvitationFragment, invitationToken, suggestedDeviceLabel } from "./access.ts";
+import { AccessController, classifyProbe, hasInvitationFragment, invitationPathToken, invitationToken, normalizeInvitationCode, suggestedDeviceLabel } from "./access.ts";
 import { HomeView } from "./home-view.ts";
 
 const validInvitation = "A".repeat(43);
@@ -473,4 +473,20 @@ test("an Access redirect or login page means signed out, not protected", () => {
   assert.equal(classifyProbe("basic", 200, "application/json"), "protected");
   assert.equal(classifyProbe("basic", 404, "text/plain"), "sign-in-off");
   assert.equal(classifyProbe("basic", 503, "text/plain"), "unavailable");
+});
+
+test("a short trust code is typed in any case and without dashes", () => {
+  assert.equal(normalizeInvitationCode("7k3m9qx2ab"), "7K3M9QX2AB");
+  assert.equal(normalizeInvitationCode("7K3M-9QX2 AB"), "7K3M9QX2AB");
+  assert.equal(normalizeInvitationCode("too-short"), undefined);
+  assert.equal(normalizeInvitationCode("OOOOOOOOOO"), undefined);
+  assert.equal(invitationToken("#trust=7k3m9qx2ab"), "7K3M9QX2AB");
+  assert.equal(invitationPathToken("/t/7k3m-9qx2ab"), "7K3M9QX2AB");
+  assert.equal(invitationPathToken("/t/7k3m9qx2ab/"), "7K3M9QX2AB");
+  assert.equal(invitationPathToken("/other"), undefined);
+});
+
+test("a legacy 43 character link still works", () => {
+  assert.equal(normalizeInvitationCode(validInvitation), validInvitation);
+  assert.equal(invitationToken("#trust=" + validInvitation), validInvitation);
 });

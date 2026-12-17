@@ -61,17 +61,33 @@ function action(document: Document, text: string, run: () => void, className?: s
   return node;
 }
 
+// A short trust code is ten Crockford base32 characters, typed in any case and
+// with dashes or spaces ignored. Older links carry 43 base64url characters.
+export function normalizeInvitationCode(value: string): string | undefined {
+  const cleaned = value.trim().toUpperCase().replace(/[-\s]/g, "");
+  if (/^[0-9A-HJKMNP-TV-Z]{10}$/.test(cleaned)) return cleaned;
+  if (/^[A-Za-z0-9_-]{43}$/.test(value.trim())) return value.trim();
+  return undefined;
+}
+
 export function invitationToken(hash: string): string | undefined {
   if (!hash.startsWith("#")) return undefined;
   const entries = Array.from(new URLSearchParams(hash.slice(1)).entries());
   if (entries.length !== 1 || entries[0][0] !== "trust") return undefined;
-  const value = entries[0][1];
-  return value && /^[A-Za-z0-9_-]{43}$/.test(value) ? value : undefined;
+  return normalizeInvitationCode(entries[0][1]);
 }
 
 export function hasInvitationFragment(hash: string): boolean {
   if (!hash.startsWith("#")) return false;
   return Array.from(new URLSearchParams(hash.slice(1)).keys()).some((key) => key === "trust");
+}
+
+// invitationPathToken reads /t/<code>, a short link a person can type: the path
+// has no scheme, host or query to retype.
+export function invitationPathToken(pathname: string): string | undefined {
+  const match = /^\/t\/([^/]+)\/?$/.exec(pathname);
+  if (!match) return undefined;
+  return normalizeInvitationCode(decodeURIComponent(match[1]));
 }
 
 interface NavigatorPlatformInformation {
@@ -153,6 +169,29 @@ export class AccessController {
       action(this.#document, "Sign in with a passkey", () => void this.#signIn(host), "access-primary"),
     );
     if (message) panel.append(element(this.#document, "p", "access-feedback", message));
+
+    // A new device without a link in reach types the short code here.
+    const trustLabel = element(this.#document, "label", "access-field");
+    trustLabel.append(element(this.#document, "span", undefined, "Trust another device: enter its code"));
+    const trustInput = element(this.#document, "input");
+    trustInput.name = "trust-code";
+    trustInput.placeholder = "ABCD1234EF";
+    trustInput.autocomplete = "off";
+    trustInput.spellcheck = false;
+    trustInput.addEventListener("input", () => {
+      trustInput.value = trustInput.value.toUpperCase();
+    });
+    trustLabel.append(trustInput);
+    const trustGo = action(this.#document, "Trust this device", () => {
+      const code = normalizeInvitationCode(trustInput.value);
+      if (code === undefined) {
+        trustInput.setCustomValidity("That is not a trust code.");
+        trustInput.reportValidity();
+        return;
+      }
+      window.location.href = `/t/${encodeURIComponent(code)}`;
+    }, "access-secondary");
+    panel.append(trustLabel, trustGo);
     host.replaceChildren(panel);
   }
 
@@ -378,6 +417,10 @@ export class AccessController {
   #renderInvitation(host: HTMLElement, invitation: InvitationResponse): void {
     const content = element(this.#document, "div", "access-invitation");
     const link = element(this.#document, "code", "access-invitation-link", invitation.link);
+    const code = invitation.link.split("trust=")[1] ?? "";
+    const shortLink = invitation.link.replace("/#trust=", "/t/");
+    const codeLine = element(this.#document, "code", "access-invitation-code", code);
+    const short = element(this.#document, "code", "access-invitation-short", shortLink);
     const qr = element(this.#document, "img", "access-qr");
     qr.src = invitation.qr;
     qr.alt = "Invitation QR code";
@@ -385,9 +428,13 @@ export class AccessController {
     qr.height = 320;
     content.append(
       element(this.#document, "h4", undefined, "Trust another device"),
-      element(this.#document, "p", undefined, "Open this link on that device, or scan the QR code. It expires in ten minutes."),
+      element(this.#document, "p", undefined, "Scan the QR code, or type this short link on that device. It expires in ten minutes."),
+      short,
+      action(this.#document, "Copy link", () => void navigator.clipboard?.writeText(shortLink)),
+      element(this.#document, "p", undefined, "Or type the code at the sign-in page:"),
+      codeLine,
+      element(this.#document, "p", undefined, "Full link:"),
       link,
-      action(this.#document, "Copy link", () => void navigator.clipboard?.writeText(invitation.link)),
       qr,
     );
     host.replaceChildren(content);
