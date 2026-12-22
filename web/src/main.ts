@@ -171,6 +171,8 @@ let accessMode: AppAccessMode = trustRoute ? "trust" : "checking";
 let sessionRotating = false;
 let accessProbePending = false;
 let accessProbeVersion = 0;
+let accessProbeStartedAt = 0;
+let accessProbeTimer: number | undefined;
 let homeAuthorityReady = false;
 if (trustRoute) history.replaceState(null, "", (pathTrust !== undefined ? "/" : window.location.pathname) + window.location.search);
 const accessController = new AccessController(accessNode, {
@@ -348,7 +350,10 @@ function scheduleHomeReconnect(closeCode: number): void {
 }
 
 async function probeAccessThenReconnect(retryAnyway: boolean): Promise<void> {
-  const mode = await accessController.probe();
+  const mode = await Promise.race<AccessProbe>([
+    accessController.probe(),
+    new Promise<AccessProbe>((resolve) => window.setTimeout(() => resolve("unavailable"), 5_000)),
+  ]);
   if (mode === "signed-out") {
     accessSignedOut();
     return;
@@ -386,12 +391,27 @@ function connectHome(replacement: HomeConnectionReplacement = "when-needed"): vo
 }
 
 function probeAccess(): void {
-  if (accessProbePending || (accessMode !== "checking" && accessMode !== "active")) return;
+  if (accessMode !== "checking" && accessMode !== "active") return;
+  if (accessProbePending) {
+    // A probe that began just before the tab froze can stay pending forever,
+    // because a frozen fetch resolves neither way. Treat it as stale.
+    if (performance.now() - accessProbeStartedAt < 5_000) return;
+    cancelAccessProbe();
+  }
   const version = accessProbeVersion;
   accessProbePending = true;
+  accessProbeStartedAt = performance.now();
+  accessProbeTimer = window.setTimeout(() => {
+    if (version !== accessProbeVersion) return;
+    cancelAccessProbe();
+    if (accessMode === "active" || accessMode === "checking") scheduleHomeCheck();
+  }, 5_000);
   void accessController.probe().then((mode) => {
     if (version !== accessProbeVersion) return;
+    if (accessProbeTimer !== undefined) window.clearTimeout(accessProbeTimer);
+    accessProbeTimer = undefined;
     accessProbePending = false;
+    accessProbeStartedAt = 0;
     applyAccessProbe(mode);
   });
 }
@@ -399,6 +419,9 @@ function probeAccess(): void {
 function cancelAccessProbe(): void {
   accessProbeVersion++;
   accessProbePending = false;
+  accessProbeStartedAt = 0;
+  if (accessProbeTimer !== undefined) window.clearTimeout(accessProbeTimer);
+  accessProbeTimer = undefined;
 }
 
 function shownState(): HomeState {
@@ -1121,7 +1144,10 @@ closeTerminalWhileCached(window, () => {
 });
 document.addEventListener("visibilitychange", () => {
   syncSharedView();
-  if (document.visibilityState === "visible") scheduleFleetRefresh(500);
+  if (document.visibilityState === "visible") {
+    if (accessProbePending) cancelAccessProbe();
+    scheduleFleetRefresh(500);
+  }
   if (document.visibilityState !== "visible") {
     homeResumeTracker.markNonForeground();
     return;
