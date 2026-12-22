@@ -45,6 +45,9 @@ self.addEventListener("notificationclick", (event) => {
 
 function notificationFor(value) {
   if (!value || typeof value !== "object") return fallbackNotice();
+  if (value.kind === "test") {
+    return { title: "Shepherdr", body: "Test notification. Push works.", destination: "/" };
+  }
   if ((value.kind === "workspace_opened" || value.kind === "workspace_closed") && value.destination !== "/") {
     return fallbackNotice();
   }

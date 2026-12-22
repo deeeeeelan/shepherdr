@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"sync"
@@ -229,6 +230,47 @@ func (m *Manager) enqueue(event Event) {
 
 func (m *Manager) WaitPending() {
 	m.pending.Wait()
+}
+
+// Test pushes one test notice to a single subscription, so a person can prove
+// delivery on their phone before relying on real events.
+func (m *Manager) Test(ctx context.Context, endpoint string) error {
+	contact, publicKey, privateKey, subscriptions, configured := m.store.deliveryState()
+	if !configured {
+		return errors.New("notifications are not configured")
+	}
+	for _, subscription := range subscriptions {
+		if subscription.Endpoint != endpoint {
+			continue
+		}
+		event := Event{Kind: EventTest}
+		var outcome sendOutcome
+		if m.authority != nil {
+			if subscription.TrustID == "" {
+				return errors.New("this browser is no longer trusted")
+			}
+			err := m.authority.WithActiveTrustRead(subscription.TrustID, func() error {
+				outcome = m.sender.Send(ctx, event, subscription, contact, publicKey, privateKey)
+				return nil
+			})
+			if err != nil {
+				return errors.New("this browser is no longer trusted")
+			}
+		} else {
+			outcome = m.sender.Send(ctx, event, subscription, contact, publicKey, privateKey)
+		}
+		switch outcome {
+		case sendAccepted:
+			m.logger.Debug("Test notification accepted", notificationLogFields(event)...)
+			return nil
+		case sendGone:
+			_, _ = m.store.Remove(subscription.Endpoint)
+			return errors.New("the push service dropped this subscription; turn notifications on again")
+		default:
+			return errors.New("the push service refused the test notification")
+		}
+	}
+	return errors.New("this browser has no notification subscription")
 }
 
 func (m *Manager) deliverEvent(ctx context.Context, event Event) {

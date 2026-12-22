@@ -364,6 +364,38 @@ export class NotificationsController {
     }
   }
 
+  // #sendTest asks the machine to push one notice to this browser, proving the
+  // whole path: subscription, push service, service worker.
+  async #sendTest(): Promise<void> {
+    const subscription = this.#subscription;
+    if (this.#busy || !subscription) return;
+    this.#busy = true;
+    this.#renderSettings("Sending test notification…");
+    try {
+      const response = await fetch("/api/notifications/test", {
+        method: "POST",
+        cache: "no-store",
+        credentials: "same-origin",
+        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({ endpoint: subscription.data().endpoint }),
+      });
+      let message = response.ok ? "Test notification sent." : "The test notification could not be sent.";
+      try {
+        const body: unknown = await response.json();
+        if (typeof body === "object" && body !== null && "message" in body && typeof body.message === "string") {
+          message = body.message;
+        }
+      } catch {
+        // Keep the generic message.
+      }
+      this.#busy = false;
+      this.#renderSettings(message);
+    } catch {
+      this.#busy = false;
+      this.#renderSettings("The test notification could not be sent: offline.");
+    }
+  }
+
   async #turnOff(): Promise<void> {
     if (!this.#subscription || this.#busy) return;
     const subscription = this.#subscription;
@@ -507,7 +539,9 @@ export class NotificationsController {
         const buttons = element(this.#document, "div", "notification-form-actions");
         const save = action(this.#document, "Save", () => undefined, "notification-primary");
         save.type = "submit";
-        buttons.append(save, action(this.#document, "Turn off notifications", () => void this.#turnOff()));
+        const test = action(this.#document, "Send test", () => void this.#sendTest());
+        test.type = "button";
+        buttons.append(save, test, action(this.#document, "Turn off notifications", () => void this.#turnOff()));
         form.append(fields, buttons);
         for (const control of Array.from(form.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button"))) {
           control.disabled = this.#busy;

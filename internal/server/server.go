@@ -162,6 +162,7 @@ func (s *Server) Handler() http.Handler {
 		mux.HandleFunc("POST /api/notifications/config", s.notificationConfig)
 		mux.HandleFunc("POST /api/notifications/settings/read", s.notificationSettingsRead)
 		mux.HandleFunc("POST /api/notifications/settings", s.notificationSettingsSave)
+		mux.HandleFunc("POST /api/notifications/test", s.notificationTest)
 		mux.HandleFunc("DELETE /api/notifications/settings", s.notificationSettingsRemove)
 	}
 	mux.HandleFunc("GET /healthz", func(writer http.ResponseWriter, _ *http.Request) {

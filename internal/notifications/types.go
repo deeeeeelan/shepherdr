@@ -114,6 +114,7 @@ const (
 	EventTrustedSignInAdded   EventKind = "trusted_sign_in_added"
 	EventTrustedSignInRemoved EventKind = "trusted_sign_in_removed"
 	EventFileShared           EventKind = "file_shared"
+	EventTest                 EventKind = "test"
 )
 
 type Event struct {
@@ -136,6 +137,8 @@ type Event struct {
 
 func (e Event) selected(settings EventSettings) bool {
 	switch e.Kind {
+	case EventTest:
+		return true
 	case EventWorkspaceOpened:
 		return settings.WorkspaceOpened
 	case EventWorkspaceClosed:

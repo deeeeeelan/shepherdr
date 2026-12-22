@@ -166,3 +166,26 @@ func writeNotificationJSON(writer http.ResponseWriter, status int, value any) {
 	writer.WriteHeader(status)
 	_ = json.NewEncoder(writer).Encode(value)
 }
+
+// notificationTest sends one test push to the subscription named in the body.
+func (s *Server) notificationTest(writer http.ResponseWriter, request *http.Request) {
+	var body notificationEndpointRequest
+	if !s.readNotificationJSON(writer, request, &body) {
+		return
+	}
+	if body.Endpoint == "" {
+		writeNotificationError(writer, http.StatusBadRequest)
+		return
+	}
+	if err := s.notifications.Test(request.Context(), body.Endpoint); err != nil {
+		writeNotificationJSON(writer, http.StatusConflict, struct {
+			Sent    bool   `json:"sent"`
+			Message string `json:"message"`
+		}{Sent: false, Message: err.Error()})
+		return
+	}
+	writeNotificationJSON(writer, http.StatusOK, struct {
+		Sent    bool   `json:"sent"`
+		Message string `json:"message"`
+	}{Sent: true, Message: "Test notification sent."})
+}
