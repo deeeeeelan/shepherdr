@@ -45,7 +45,10 @@ interface TurnNodes {
   workBody?: HTMLElement;
   summary?: HTMLElement;
   reply?: HTMLElement;
-  workRendered: number;
+  replyId?: string;
+  workIds: string[];
+  expanded: boolean;
+  label: string;
 }
 
 interface MessageNodes {
@@ -153,8 +156,11 @@ export class ChatPage {
   #start = 0;
   #hasMore = true;
   #loadingEarlier = false;
-  #expandedTurns = new Set<string>();
-  #groupNodes = new Map<string, TurnNodes | MessageNodes>();
+  #messageNodes = new Map<string, HTMLElement>();
+  // A turn is identified by every message it contains, so a turn that grows a
+  // step or gains older messages keeps the same node instead of a new one.
+  #turnsByMessage = new Map<string, TurnNodes>();
+  #allTurns = new Set<TurnNodes>();
   #openFolds = new Set<string>();
   #unseen = 0;
   #modelSheet: HTMLElement | undefined;
@@ -701,34 +707,51 @@ export class ChatPage {
 
   // #renderNew reconciles the list against the transcript. A turn's work folds
   // into one layer, so a reply sits right under the message that asked for it.
-  // Existing nodes are
-  // kept, so an open fold stays open and a scrolled box keeps its position; only
-  // missing groups and new steps are added.
+  // A turn is found by any message it already holds: growing by a step or by an
+  // older page updates that turn instead of drawing a second copy beside it.
   #renderNew(explicit?: ChatMessage[]): void {
     if (explicit) this.#messages = explicit;
     const follow = this.#nearBottom() || this.#pinned;
     const previousTop = this.#list.scrollTop;
     const grown = this.#messages.length - this.#renderedCount;
     const groups = groupMessages(this.#messages);
+    const usedTurns = new Set<TurnNodes>();
+    let cursor: ChildNode | null = this.#list.firstChild;
 
-    groups.forEach((group, position) => {
+    for (const group of groups) {
       if (group.kind === "message") {
-        if (this.#groupNodes.has(group.message.id)) return;
-        const node = this.#renderMessage(group.message);
-        this.#groupNodes.set(group.message.id, { kind: "message", container: node });
-        this.#placeGroup(node, position);
-        return;
+        let node = this.#messageNodes.get(group.message.id);
+        if (node === undefined) {
+          node = this.#renderMessage(group.message);
+          this.#messageNodes.set(group.message.id, node);
+          this.#list.insertBefore(node, cursor);
+        }
+        cursor = node.nextSibling;
+        continue;
       }
-      const existing = this.#groupNodes.get(group.key);
-      if (!existing || existing.kind !== "turn") {
-        const node = this.#createTurn(group);
-        this.#placeGroup(node, position);
-        return;
+      let turn = this.#findTurn(group);
+      if (turn === undefined) {
+        turn = this.#createTurn(group);
+        this.#list.insertBefore(turn.container, cursor);
+      } else {
+        this.#updateTurn(turn, group);
       }
-      this.#updateTurn(existing, group);
-    });
+      this.#registerTurn(turn, group);
+      usedTurns.add(turn);
+      cursor = turn.container.nextSibling;
+    }
 
-    // The empty note has no place in a list that has rows.
+    // Turns that no longer exist in the transcript (or stale copies left by an
+    // earlier render) leave the list.
+    for (const turn of [...this.#allTurns]) {
+      if (usedTurns.has(turn)) continue;
+      turn.container.remove();
+      this.#allTurns.delete(turn);
+      for (const [id, owner] of this.#turnsByMessage) {
+        if (owner === turn) this.#turnsByMessage.delete(id);
+      }
+    }
+
     if (this.#messages.length > 0) {
       this.#empty.remove();
     } else if (!this.#empty.isConnected) {
@@ -748,50 +771,105 @@ export class ChatPage {
     this.#updateLatestAction();
   }
 
-  #placeGroup(node: HTMLElement, position: number): void {
-    const before = this.#list.children[position] ?? null;
-    this.#list.insertBefore(node, before);
+  #findTurn(group: Extract<ChatGroup, { kind: "turn" }>): TurnNodes | undefined {
+    for (const message of group.work) {
+      const turn = this.#turnsByMessage.get(message.id);
+      if (turn !== undefined) return turn;
+    }
+    if (group.reply) return this.#turnsByMessage.get(group.reply.id);
+    return undefined;
   }
 
-  #createTurn(group: Extract<ChatGroup, { kind: "turn" }>): HTMLElement {
+  #registerTurn(turn: TurnNodes, group: Extract<ChatGroup, { kind: "turn" }>): void {
+    for (const message of group.work) this.#turnsByMessage.set(message.id, turn);
+    if (group.reply) this.#turnsByMessage.set(group.reply.id, turn);
+  }
+
+  #createTurn(group: Extract<ChatGroup, { kind: "turn" }>): TurnNodes {
     const container = element("div", "chat-turn");
-    const turn: TurnNodes = { kind: "turn", container, workRendered: 0 };
-    this.#groupNodes.set(group.key, turn);
+    const turn: TurnNodes = {
+      kind: "turn",
+      container,
+      workIds: [],
+      expanded: group.reply === undefined,
+      label: this.#workLabel(group),
+    };
+    this.#allTurns.add(turn);
     if (group.work.length > 0) this.#mountWork(turn, group);
     if (group.reply) this.#mountReply(turn, group.reply);
-    return container;
+    return turn;
   }
 
   #mountWork(turn: TurnNodes, group: Extract<ChatGroup, { kind: "turn" }>): void {
-    const details = this.#workFold(group);
+    const details = this.#workFold(turn);
     turn.work = details;
     turn.summary = details.querySelector<HTMLElement>("summary") ?? undefined;
     turn.workBody = details.querySelector<HTMLElement>(".chat-work-body") ?? undefined;
-    turn.container.append(details);
-    this.#appendWork(turn, group);
+    turn.container.prepend(details);
+    if (!turn.workBody) return;
+    for (const message of group.work) turn.workBody.append(this.#renderMessage(message));
+    turn.workIds = group.work.map((message) => message.id);
   }
 
   #mountReply(turn: TurnNodes, reply: ChatMessage): void {
     turn.reply = this.#renderMessage(reply);
+    turn.replyId = reply.id;
     turn.container.append(turn.reply);
   }
 
-  // #updateTurn adds only what arrived: new steps and, at the end, the reply.
+  // #updateTurn adds what arrived and nothing else. Steps only grow at the end
+  // while a turn works or at the front when an older page joins it; any other
+  // change rebuilds the fold body, which keeps every block's open state through
+  // #openFolds.
   #updateTurn(turn: TurnNodes, group: Extract<ChatGroup, { kind: "turn" }>): void {
-    if (group.work.length > 0 && !turn.work) this.#mountWork(turn, group);
-    else if (group.work.length > turn.workRendered) this.#appendWork(turn, group);
+    turn.label = this.#workLabel(group);
+    const replyId = group.reply?.id;
+    if (turn.replyId !== replyId) {
+      turn.reply?.remove();
+      turn.reply = undefined;
+      turn.replyId = undefined;
+      if (group.reply) this.#mountReply(turn, group.reply);
+    }
+    const newIds = group.work.map((message) => message.id);
+    if (newIds.length === 0) {
+      if (turn.work) {
+        turn.work.remove();
+        turn.work = undefined;
+        turn.workBody = undefined;
+        turn.summary = undefined;
+        turn.workIds = [];
+      }
+    } else if (!turn.work) {
+      this.#mountWork(turn, group);
+    } else {
+      const oldIds = turn.workIds;
+      const appended = newIds.length >= oldIds.length && oldIds.every((id, index) => newIds[index] === id);
+      const prependedCount = newIds.length - oldIds.length;
+      const prepended = prependedCount > 0 && oldIds.every((id, index) => newIds[index + prependedCount] === id);
+      if (appended && newIds.length > oldIds.length && turn.workBody) {
+        for (const message of group.work.slice(oldIds.length)) {
+          turn.workBody.append(this.#renderMessage(message));
+        }
+        turn.workIds = newIds;
+      } else if (prepended && turn.workBody) {
+        const fragment = document.createDocumentFragment();
+        for (const message of group.work.slice(0, prependedCount)) {
+          fragment.append(this.#renderMessage(message));
+        }
+        turn.workBody.prepend(fragment);
+        turn.workIds = newIds;
+      } else if (!appended && !prepended) {
+        if (turn.workBody) {
+          turn.workBody.replaceChildren(...group.work.map((message) => this.#renderMessage(message)));
+          turn.workIds = newIds;
+        }
+      } else {
+        turn.workIds = newIds;
+      }
+    }
     if (turn.summary) {
-      turn.summary.textContent = `${turn.work?.open ? "▾" : "▸"} ${this.#workLabel(group)}`;
+      turn.summary.textContent = `${turn.expanded ? "▾" : "▸"} ${turn.label}`;
     }
-    if (group.reply && !turn.reply) this.#mountReply(turn, group.reply);
-  }
-
-  #appendWork(turn: TurnNodes, group: Extract<ChatGroup, { kind: "turn" }>): void {
-    if (!turn.workBody) return;
-    for (const message of group.work.slice(turn.workRendered)) {
-      turn.workBody.append(this.#renderMessage(message));
-    }
-    turn.workRendered = group.work.length;
   }
 
   #workLabel(group: Extract<ChatGroup, { kind: "turn" }>): string {
@@ -801,21 +879,16 @@ export class ChatPage {
   }
 
   // #workFold is the collapsible layer between a prompt and its answer.
-  #workFold(group: Extract<ChatGroup, { kind: "turn" }>): HTMLDetailsElement {
-    // A turn that has not replied yet is the live one: show its activity rather
-    // than a lone closed fold on an otherwise empty page.
-    const open = this.#expandedTurns.has(group.key) || group.reply === undefined;
+  #workFold(turn: TurnNodes): HTMLDetailsElement {
     const details = element("details", "chat-work");
-    details.dataset.turn = group.key;
-    details.open = open;
+    details.open = turn.expanded;
     details.addEventListener("toggle", () => {
-      if (details.open) this.#expandedTurns.add(group.key);
-      else this.#expandedTurns.delete(group.key);
+      turn.expanded = details.open;
       if (details.firstElementChild) {
-        details.firstElementChild.textContent = `${details.open ? "▾" : "▸"} ${this.#workLabel(group)}`;
+        details.firstElementChild.textContent = `${details.open ? "▾" : "▸"} ${turn.label}`;
       }
     });
-    details.append(element("summary", undefined, `${open ? "▾" : "▸"} ${this.#workLabel(group)}`));
+    details.append(element("summary", undefined, `${turn.expanded ? "▾" : "▸"} ${turn.label}`));
     details.append(element("div", "chat-work-body"));
     return details;
   }
