@@ -739,7 +739,7 @@ function renderChatPage(route: ChatRoute): void {
   }
   const routeKey = `${route.session ?? ""}`;
   if (chatPage?.herdr === herdr && chatPage.paneID === route.paneID && chatPage.terminalID === terminalID && chatSessionKey === routeKey) {
-    chatPage.updateTarget(title);
+    chatPage.updateTarget(title, entry?.terminal.agent?.status);
     return;
   }
   chatSessionKey = routeKey;

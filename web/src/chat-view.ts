@@ -147,6 +147,8 @@ export class ChatPage {
   #attachAction: HTMLButtonElement | undefined;
   #attachInput: HTMLInputElement | undefined;
   #workspaceID: string | undefined;
+  #activity: HTMLElement | undefined;
+  #activityText: HTMLElement | undefined;
   #conversationTitle: HTMLElement | undefined;
   #conversationTag: HTMLElement | undefined;
   #sessionSheet: HTMLElement | undefined;
@@ -201,10 +203,15 @@ export class ChatPage {
     bar.type = "button";
     bar.setAttribute("aria-label", "Switch pi conversation");
     const barTitle = element("span", "chat-conversation-title", "Conversation");
+    const activity = element("span", "chat-activity");
+    activity.append(element("span", "chat-activity-dot"), element("span", "chat-activity-text", "working"));
     const barTag = element("span", "chat-conversation-tag", "live");
     const barChevron = element("span", "chat-conversation-chevron", "▾");
     barChevron.setAttribute("aria-hidden", "true");
-    bar.append(barTitle, barTag, barChevron);
+    bar.append(barTitle, activity, barTag, barChevron);
+    this.#activity = activity;
+    this.#activityText = activity.querySelector<HTMLElement>(".chat-activity-text") ?? undefined;
+    this.#setActivity(options.subtitle);
     bar.addEventListener("click", () => void this.#toggleSessions());
     this.#conversationAction = bar;
     this.#conversationTitle = barTitle;
@@ -683,11 +690,22 @@ export class ChatPage {
     else this.#poller.start();
   };
 
+  // #setActivity shows a pulsing marker while the agent works, so a busy turn
+  // reads as alive without opening anything.
+  #setActivity(status: string | undefined): void {
+    if (!this.#activity) return;
+    const working = status === "working";
+    this.#activity.hidden = !working;
+    this.#activity.classList.toggle("chat-activity-working", working);
+    this.#host.classList.toggle("chat-agent-working", working);
+  }
+
   updateTarget(title: string, subtitle?: string): void {
     const heading = this.#host.querySelector<HTMLElement>(".terminal-title h1");
     if (heading) heading.textContent = title;
     const note = this.#host.querySelector<HTMLElement>(".chat-subtitle");
     if (note && subtitle !== undefined) note.textContent = subtitle;
+    if (subtitle !== undefined) this.#setActivity(subtitle);
   }
 
   destroy(): void {
@@ -801,7 +819,7 @@ export class ChatPage {
   }
 
   #mountWork(turn: TurnNodes, group: Extract<ChatGroup, { kind: "turn" }>): void {
-    const details = this.#workFold(turn);
+    const details = this.#workFold(turn, group.reply === undefined);
     turn.work = details;
     turn.summary = details.querySelector<HTMLElement>("summary") ?? undefined;
     turn.workBody = details.querySelector<HTMLElement>(".chat-work-body") ?? undefined;
@@ -870,6 +888,7 @@ export class ChatPage {
     if (turn.summary) {
       turn.summary.textContent = `${turn.expanded ? "▾" : "▸"} ${turn.label}`;
     }
+    if (turn.work) turn.work.classList.toggle("chat-work-live", group.reply === undefined);
   }
 
   #workLabel(group: Extract<ChatGroup, { kind: "turn" }>): string {
@@ -879,9 +898,10 @@ export class ChatPage {
   }
 
   // #workFold is the collapsible layer between a prompt and its answer.
-  #workFold(turn: TurnNodes): HTMLDetailsElement {
+  #workFold(turn: TurnNodes, live: boolean): HTMLDetailsElement {
     const details = element("details", "chat-work");
     details.open = turn.expanded;
+    details.classList.toggle("chat-work-live", live);
     details.addEventListener("toggle", () => {
       turn.expanded = details.open;
       if (details.firstElementChild) {
