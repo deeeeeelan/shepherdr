@@ -3630,3 +3630,34 @@ textarea::placeholder {
   .chat-activity-text,
   .chat-work-live > summary { animation: none; opacity: 1; transform: none; }
 }
+
+/* Buttons an assistant offers in its reply, tappable like chat replies. */
+.chat-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-top: 0.35rem;
+}
+
+.chat-button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.chat-button {
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  padding: 0.4rem 0.8rem;
+  background: var(--paper-raised);
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.2;
+  min-height: 2.2rem;
+}
+
+.chat-button:disabled {
+  opacity: 0.5;
+}

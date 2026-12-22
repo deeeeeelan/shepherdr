@@ -12,6 +12,7 @@ import {
   type ChatTarget,
 } from "./chat-model";
 import { groupMessages, latestWorkLine, workSteps, type ChatGroup } from "./chat-group";
+import { parsePromptButtons, type PromptButton } from "./chat-buttons";
 import { contextLevel, fetchFleet, type FleetCard } from "./fleet-model";
 import { looksLikeHtml, renderMarkdown } from "./chat-markdown";
 
@@ -952,11 +953,15 @@ export class ChatPage {
             body.append(this.#foldedResult(message.id, index, block.text));
             break;
           }
-          if (looksLikeHtml(block.text)) {
-            body.append(this.#foldedHtml(block.text));
-            break;
+          const parsed = parsePromptButtons(block.text);
+          if (parsed.text !== "") {
+            if (looksLikeHtml(parsed.text)) {
+              body.append(this.#foldedHtml(parsed.text));
+            } else {
+              body.append(renderMarkdown(parsed.text, document));
+            }
           }
-          body.append(renderMarkdown(block.text, document));
+          if (parsed.rows.length > 0) body.append(this.#promptButtons(parsed.rows));
           break;
         }
         case "thinking": {
@@ -998,6 +1003,39 @@ export class ChatPage {
     }
     if (body.childElementCount > 0) row.append(body);
     return row;
+  }
+
+  // #promptButtons renders assistant-offered choices. A tap sends the prompt
+  // through the same path as the composer, and the row locks after one tap.
+  #promptButtons(rows: PromptButton[][]): HTMLElement {
+    const group = element("div", "chat-buttons");
+    const buttons: HTMLButtonElement[] = [];
+    for (const row of rows) {
+      const line = element("div", "chat-button-row");
+      for (const choice of row) {
+        const button = action(choice.label, () => {
+          if (!this.#live) return;
+          for (const candidate of buttons) candidate.disabled = true;
+          void sendChatPrompt(this.#target, choice.prompt).then((result) => {
+            if (result.ok) {
+              this.#pinned = true;
+              this.#poller?.pollNow();
+              return;
+            }
+            for (const candidate of buttons) candidate.disabled = false;
+            if (this.#sendNote) {
+              this.#sendNote.hidden = false;
+              this.#sendNote.textContent = result.error ?? "Could not send.";
+            }
+          });
+        }, "chat-button");
+        if (!this.#live) button.disabled = true;
+        buttons.push(button);
+        line.append(button);
+      }
+      group.append(line);
+    }
+    return group;
   }
 
   #foldedResult(messageID: string, index: number, text: string): HTMLElement {
