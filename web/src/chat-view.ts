@@ -1146,7 +1146,9 @@ export class ChatPage {
   }
 
   // #pressKeys sends one key per request in order, so Herdr queues them as typed.
-  async #pressKeys(keys: readonly string[]): Promise<string | undefined> {
+  // After Enter, pi closes one dialog and opens the next; wait for that redraw
+  // before the next key, or the key lands before a dialog can take it.
+  async #pressKeys(keys: readonly string[], settleAfterEnterMs = 80): Promise<string | undefined> {
     for (const pressed of keys) {
       const response = await fetch("/api/chat/keys", {
         method: "POST",
@@ -1169,7 +1171,7 @@ export class ChatPage {
         }
         return message;
       }
-      await new Promise((resolve) => window.setTimeout(resolve, 40));
+      await new Promise((resolve) => window.setTimeout(resolve, pressed === "enter" ? settleAfterEnterMs : 60));
     }
     return undefined;
   }
@@ -1200,7 +1202,7 @@ export class ChatPage {
     const buttons = Array.from(card.querySelectorAll<HTMLButtonElement>(".chat-question-choice, .chat-question-submit"));
     for (const button of buttons) button.disabled = true;
     const plan = multiSelectKeyPlan(optionCount, [...picks]);
-    const error = await this.#pressKeys(plan);
+    const error = await this.#pressKeys(plan, 550);
     if (error !== undefined) {
       for (const button of buttons) button.disabled = false;
       if (this.#sendNote) {
