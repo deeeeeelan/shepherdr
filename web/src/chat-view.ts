@@ -150,6 +150,7 @@ export class ChatPage {
   #pendingFiles: File[] = [];
   #pendingStrip: HTMLElement | undefined;
   #pendingUrls: string[] = [];
+  #questionProgress = new Map<string, number>();
   #workspaceID: string | undefined;
   #activity: HTMLElement | undefined;
   #activityText: HTMLElement | undefined;
@@ -1038,7 +1039,9 @@ export class ChatPage {
           if (block.name === "ask_user_question") {
             const questions = parseAskQuestions(block.args);
             if (questions.length > 0) {
-              body.append(this.#questionCard(questions));
+              const latest = this.#messages[this.#messages.length - 1];
+              const active = latest !== undefined && latest.id === message.id;
+              body.append(this.#questionCard(questions, `${message.id}:${index}`, active));
               break;
             }
           }
@@ -1076,30 +1079,94 @@ export class ChatPage {
     return row;
   }
 
-  // #questionCard renders ask_user_question as a readable prompt. Answering
-  // happens in the pi dialog, which lives in the Terminal view.
-  #questionCard(questions: AskQuestion[]): HTMLElement {
+  // #questionCard renders ask_user_question as a readable prompt. Each
+  // single-choice option is a button that presses the matching arrows and
+  // Enter in the pi dialog; multi-select stays on the terminal dialog.
+  #questionCard(questions: AskQuestion[], key: string, active: boolean): HTMLElement {
     const card = element("div", "chat-question");
-    for (const question of questions) {
+    const progress = this.#questionProgress.get(key) ?? 0;
+    questions.forEach((question, questionIndex) => {
       const block = element("div", "chat-question-block");
       if (question.header) block.append(element("span", "chat-question-header", question.header));
       block.append(element("p", "chat-question-text", question.question));
       if (question.multiSelect) block.append(element("span", "chat-question-tag", "pick any"));
-      const list = element("ol", "chat-question-options");
-      for (const option of question.options) {
-        const item = element("li", "chat-question-option");
-        item.append(element("span", "chat-question-label", option.label));
-        if (option.description) item.append(element("span", "chat-question-description", option.description));
-        list.append(item);
+      if (question.multiSelect) {
+        const list = element("ol", "chat-question-options");
+        for (const option of question.options) list.append(this.#questionOption(option));
+        block.append(list);
+      } else {
+        const choices = element("div", "chat-question-choices");
+        question.options.forEach((option, optionIndex) => {
+          const button = action(option.label, () => void this.#answerQuestion(card, key, questionIndex, optionIndex), "chat-question-choice");
+          button.dataset.question = String(questionIndex);
+          button.dataset.option = String(optionIndex);
+          button.disabled = !this.#live || !active || questionIndex !== progress;
+          if (option.description) button.title = option.description;
+          choices.append(button);
+          if (option.description) choices.append(element("span", "chat-question-description", option.description));
+        });
+        block.append(choices);
       }
-      block.append(list);
       card.append(block);
-    }
+    });
     if (this.#onTerminal) {
       const open = action("Answer in Terminal", () => this.#onTerminal?.(), "chat-question-open");
       card.append(open);
     }
     return card;
+  }
+
+  #questionOption(option: { label: string; description?: string }): HTMLElement {
+    const item = element("li", "chat-question-option");
+    item.append(element("span", "chat-question-label", option.label));
+    if (option.description) item.append(element("span", "chat-question-description", option.description));
+    return item;
+  }
+
+  // #answerQuestion drives the pi select dialog: one Down per option skipped,
+  // then Enter, pressed one at a time in order.
+  async #answerQuestion(card: HTMLElement, key: string, questionIndex: number, optionIndex: number): Promise<void> {
+    if (!this.#live) return;
+    const buttons = Array.from(card.querySelectorAll<HTMLButtonElement>(".chat-question-choice"));
+    for (const button of buttons) button.disabled = true;
+    const keys = [...Array<string>(optionIndex).fill("down"), "enter"];
+    for (const pressed of keys) {
+      const response = await fetch("/api/chat/keys", {
+        method: "POST",
+        cache: "no-store",
+        credentials: "same-origin",
+        headers: { Accept: "application/json", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          herdr: this.herdr === "core" ? "core" : "tui",
+          pane: this.paneID,
+          key: pressed,
+        }),
+      });
+      if (!response.ok) {
+        let message = "Could not answer in the dialog.";
+        try {
+          const body: unknown = await response.json();
+          if (typeof body === "object" && body !== null && "error" in body && typeof body.error === "string") message = body.error;
+        } catch {
+          // Keep the generic message.
+        }
+        for (const button of buttons) button.disabled = false;
+        if (this.#sendNote) {
+          this.#sendNote.hidden = false;
+          this.#sendNote.textContent = message;
+        }
+        return;
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 40));
+    }
+    this.#questionProgress.set(key, questionIndex + 1);
+    for (const button of buttons) {
+      const index = Number(button.dataset.question ?? "-1");
+      button.disabled = index !== questionIndex + 1;
+      if (index === questionIndex && Number(button.dataset.option ?? "-1") === optionIndex) {
+        button.classList.add("chat-question-chosen");
+      }
+    }
   }
 
   // #promptButtons renders assistant-offered choices. A tap sends the prompt

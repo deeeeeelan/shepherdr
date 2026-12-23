@@ -52,6 +52,7 @@ type Server struct {
 	signInOffOrigins map[string]string
 	home             string
 	chatPrompter     chatPrompter
+	chatKeys         chatKeySender
 	chatCache        *chat.Cache
 	limitsMutex      sync.Mutex
 	limits           map[string]int
@@ -154,6 +155,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/pi/sessions", s.boundRead(s.piSessions))
 	mux.HandleFunc("POST /api/chat/send", s.chatSend)
 	mux.HandleFunc("POST /api/chat/files", s.chatFileSend)
+	mux.HandleFunc("POST /api/chat/keys", s.chatKey)
 	if s.shares != nil {
 		mux.HandleFunc("GET /api/shared/{id}", s.sharedFileResponse)
 		mux.HandleFunc("POST /api/shared/delete", s.sharedDelete)

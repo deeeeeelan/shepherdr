@@ -3808,3 +3808,38 @@ textarea::placeholder {
   font-size: 0.8rem;
   font-weight: 600;
 }
+
+/* Option buttons that drive the pi select dialog from chat. */
+.chat-question-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.5rem;
+  align-items: center;
+}
+
+.chat-question-choice {
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  padding: 0.4rem 0.8rem;
+  background: var(--paper-raised);
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  min-height: 2.2rem;
+}
+
+.chat-question-choice:disabled {
+  opacity: 0.45;
+}
+
+.chat-question-chosen {
+  opacity: 1 !important;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.chat-question-choices .chat-question-description {
+  flex-basis: 100%;
+}
