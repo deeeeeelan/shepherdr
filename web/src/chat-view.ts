@@ -147,6 +147,9 @@ export class ChatPage {
   #conversationAction: HTMLButtonElement | undefined;
   #attachAction: HTMLButtonElement | undefined;
   #attachInput: HTMLInputElement | undefined;
+  #pendingFiles: File[] = [];
+  #pendingStrip: HTMLElement | undefined;
+  #pendingUrls: string[] = [];
   #workspaceID: string | undefined;
   #activity: HTMLElement | undefined;
   #activityText: HTMLElement | undefined;
@@ -347,6 +350,8 @@ export class ChatPage {
 
   #mountComposer(): HTMLElement {
     const form = element("form", "chat-composer");
+    const strip = element("div", "chat-attachments");
+    strip.hidden = true;
     const field = element("textarea", "chat-input");
     field.rows = 1;
     field.placeholder = "Message the agent";
@@ -367,7 +372,11 @@ export class ChatPage {
     attachInput.hidden = true;
     attachInput.addEventListener("change", () => {
       const files = Array.from(attachInput.files ?? []);
-      if (files.length > 0) void this.#sendFiles(files);
+      attachInput.value = "";
+      if (files.length > 0) {
+        this.#pendingFiles.push(...files);
+        this.#renderPending();
+      }
     });
     const attach = action("📎", () => attachInput.click(), "chat-attach");
     attach.setAttribute("aria-label", "Attach files");
@@ -375,9 +384,12 @@ export class ChatPage {
     if (this.herdr === "core") attach.hidden = true;
     const send = element("button", "chat-send", "Send");
     send.type = "submit";
+    const row = element("div", "chat-composer-row");
+    row.append(attach, attachInput, field, send);
     const note = element("p", "chat-send-note", "");
     note.hidden = true;
-    form.append(attach, attachInput, field, send, note);
+    form.append(strip, row, note);
+    this.#pendingStrip = strip;
     this.#attachAction = attach;
     this.#attachInput = attachInput;
     form.addEventListener("submit", (event) => {
@@ -390,12 +402,59 @@ export class ChatPage {
     return form;
   }
 
+  // #renderPending shows staged files above the composer, each with a remove
+  // control. They wait for Send so a description can be typed with them.
+  #renderPending(): void {
+    const strip = this.#pendingStrip;
+    if (!strip) return;
+    for (const url of this.#pendingUrls) URL.revokeObjectURL(url);
+    this.#pendingUrls = [];
+    if (this.#pendingFiles.length === 0) {
+      strip.hidden = true;
+      strip.replaceChildren();
+      return;
+    }
+    strip.hidden = false;
+    const cards = this.#pendingFiles.map((file, index) => {
+      const card = element("div", "chat-pending");
+      if (file.type.startsWith("image/")) {
+        const url = URL.createObjectURL(file);
+        this.#pendingUrls.push(url);
+        const image = element("img", "chat-pending-thumb");
+        image.src = url;
+        image.alt = file.name;
+        card.append(image);
+      } else {
+        card.append(element("span", "chat-pending-file", file.type.startsWith("image/") ? file.name : `📄 ${file.name}`));
+      }
+      card.title = file.name;
+      const remove = action("×", () => {
+        this.#pendingFiles.splice(index, 1);
+        this.#renderPending();
+      }, "chat-pending-remove");
+      remove.setAttribute("aria-label", `Remove ${file.name}`);
+      card.append(remove);
+      return card;
+    });
+    strip.replaceChildren(...cards);
+  }
+
+  #clearPending(): void {
+    this.#pendingFiles = [];
+    this.#renderPending();
+  }
+
   async #submit(): Promise<void> {
     const field = this.#composer;
     const send = this.#send;
     if (!field || !send) return;
     const text = field.value.trim();
-    if (text === "" || send.disabled) return;
+    if (send.disabled) return;
+    if (this.#pendingFiles.length > 0) {
+      await this.#sendFiles([...this.#pendingFiles]);
+      return;
+    }
+    if (text === "") return;
     send.disabled = true;
     if (this.#sendNote) this.#sendNote.hidden = true;
     const result = await sendChatPrompt(this.#target, text);
@@ -554,6 +613,7 @@ export class ChatPage {
           this.#composer.value = "";
           this.#composer.style.height = "auto";
         }
+        this.#clearPending();
         this.#pinned = true;
         this.#poller?.pollNow();
       } else if (note) {
@@ -582,6 +642,8 @@ export class ChatPage {
     }
     if (this.#send) this.#send.disabled = !live;
     if (this.#attachAction) this.#attachAction.hidden = !live || this.herdr === "core";
+    if (this.#pendingStrip && !live) this.#pendingStrip.hidden = true;
+    else if (this.#pendingStrip && this.#pendingFiles.length > 0) this.#pendingStrip.hidden = false;
     if (this.#conversationTag) this.#conversationTag.textContent = live ? "live" : "history";
     if (this.#conversationAction) this.#conversationAction.classList.toggle("chat-conversation-history", !live);
     if (!live) {

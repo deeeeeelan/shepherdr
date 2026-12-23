@@ -3661,3 +3661,72 @@ textarea::placeholder {
 .chat-button:disabled {
   opacity: 0.5;
 }
+
+/* Staged files above the composer, like a chat attachment tray. */
+.chat-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.chat-composer-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.5rem;
+  align-items: end;
+}
+
+.chat-attachments {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding: 0.1rem 0;
+}
+
+.chat-pending {
+  position: relative;
+  flex: 0 0 auto;
+  height: 4.2rem;
+  min-width: 4.2rem;
+  max-width: 10rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--paper-recessed);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chat-pending-thumb {
+  height: 100%;
+  width: auto;
+  object-fit: cover;
+  display: block;
+}
+
+.chat-pending-file {
+  padding: 0.4rem 0.6rem;
+  font-size: 0.7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-pending-remove {
+  position: absolute;
+  top: 0.2rem;
+  right: 0.2rem;
+  width: 1.4rem;
+  height: 1.4rem;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  border: none;
+  background: rgb(0 0 0 / 62%);
+  color: #fff;
+  font-size: 0.85rem;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+}
