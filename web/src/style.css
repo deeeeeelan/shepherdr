@@ -3889,15 +3889,15 @@ textarea::placeholder {
 }
 
 .chat-thinking-dot {
-  width: 0.4rem;
-  height: 0.4rem;
+  width: 0.42rem;
+  height: 0.42rem;
   border-radius: 50%;
-  background: var(--ink-muted);
   animation: chat-thinking-bounce 1.2s ease-in-out infinite;
 }
 
-.chat-thinking-dot:nth-child(2) { animation-delay: 0.15s; }
-.chat-thinking-dot:nth-child(3) { animation-delay: 0.3s; }
+.chat-thinking-dot:nth-child(1) { background: #4285f4; box-shadow: 0 0 6px #4285f4; animation-delay: 0s; }
+.chat-thinking-dot:nth-child(2) { background: #9b72cb; box-shadow: 0 0 6px #9b72cb; animation-delay: 0.15s; }
+.chat-thinking-dot:nth-child(3) { background: #e871a8; box-shadow: 0 0 6px #e871a8; animation-delay: 0.3s; }
 
 @keyframes chat-thinking-bounce {
   0%, 60%, 100% { transform: translateY(0); opacity: 0.35; }
@@ -3906,18 +3906,27 @@ textarea::placeholder {
 
 .chat-thinking-label {
   font-size: 0.82rem;
-  font-weight: 600;
-  background: linear-gradient(90deg, var(--ink-muted) 0%, var(--accent) 45%, var(--ink-muted) 90%);
-  background-size: 220% 100%;
+  font-weight: 700;
+  background: linear-gradient(
+    90deg,
+    #4285f4 0%,
+    #6f8dff 22%,
+    #9b72cb 44%,
+    #d96570 64%,
+    #9b72cb 80%,
+    #4285f4 100%
+  );
+  background-size: 300% 100%;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: chat-thinking-shimmer 2.2s linear infinite;
+  filter: drop-shadow(0 0 6px rgb(123 111 255 / 45%));
+  animation: chat-thinking-shimmer 2s linear infinite;
 }
 
 @keyframes chat-thinking-shimmer {
-  0% { background-position: 120% 0; }
-  100% { background-position: -100% 0; }
+  0% { background-position: 150% 0; }
+  100% { background-position: -50% 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
