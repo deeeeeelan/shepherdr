@@ -3935,3 +3935,50 @@ textarea::placeholder {
   .chat-thinking-dot { opacity: 0.7; }
   .chat-thinking-label { color: var(--ink-muted); background: none; }
 }
+
+/* Compaction seam: a full-width divider that opens to pi's summary. */
+.chat-compaction {
+  align-self: stretch;
+  max-width: none;
+}
+
+.chat-compaction-details {
+  border-top: 1px solid var(--line);
+  padding-top: 0.4rem;
+}
+
+.chat-compaction-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.chat-compaction-summary::-webkit-details-marker { display: none; }
+
+.chat-compaction-label {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.chat-compaction-summary::before {
+  content: "▸";
+  font-size: 0.65rem;
+}
+
+.chat-compaction-details[open] .chat-compaction-summary::before {
+  content: "▾";
+}
+
+.chat-compaction-body {
+  margin-top: 0.4rem;
+  max-height: 16rem;
+  overflow: auto;
+  background: var(--tint);
+  border-radius: 0.75rem;
+}

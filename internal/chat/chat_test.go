@@ -3,6 +3,7 @@ package chat
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -246,4 +247,35 @@ func ids(messages []Message) []string {
 		values = append(values, message.ID)
 	}
 	return values
+}
+
+func TestParseTurnsCompactionIntoSystemMarker(t *testing.T) {
+	path := writeFixture(t)
+	line := `{"type":"compaction","id":"c1","parentId":"a2","timestamp":"2026-12-11T18:10:38.284Z","summary":"## Goal\\nShip the marker."}` + "\n"
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.WriteString(line); err != nil {
+		t.Fatal(err)
+	}
+	file.Close()
+
+	messages, _, err := Parse(path, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(messages) != 6 {
+		t.Fatalf("messages = %d, want 6", len(messages))
+	}
+	last := messages[5]
+	if last.Role != RoleSystem || len(last.Blocks) != 1 || last.Blocks[0].Kind != BlockCompaction {
+		t.Fatalf("compaction marker = %+v", last)
+	}
+	if !strings.Contains(last.Blocks[0].Text, "Ship the marker.") {
+		t.Fatalf("summary = %q", last.Blocks[0].Text)
+	}
+	if last.At.IsZero() {
+		t.Fatal("compaction timestamp was dropped")
+	}
 }

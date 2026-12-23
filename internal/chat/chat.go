@@ -22,6 +22,7 @@ const (
 	BlockToolCall   = "tool_call"
 	BlockToolResult = "tool_result"
 	BlockImage      = "image"
+	BlockCompaction = "compaction"
 )
 
 // Roles the reader emits.
@@ -113,6 +114,7 @@ type sessionLine struct {
 	Type      string          `json:"type"`
 	ID        string          `json:"id"`
 	Timestamp string          `json:"timestamp"`
+	Summary   string          `json:"summary"`
 	Message   json.RawMessage `json:"message"`
 }
 
@@ -154,6 +156,17 @@ func decodeLine(line []byte) (Message, bool) {
 	var entry sessionLine
 	if err := json.Unmarshal([]byte(trimmed), &entry); err != nil {
 		return Message{}, false
+	}
+	if entry.Type == "compaction" {
+		return Message{
+			ID:   entry.ID,
+			Role: RoleSystem,
+			At:   messageTime(entry.Timestamp, 0),
+			Blocks: []Block{{
+				Kind: BlockCompaction,
+				Text: clip(entry.Summary, maxBlockBytes),
+			}},
+		}, true
 	}
 	if entry.Type != "message" || len(entry.Message) == 0 {
 		return Message{}, false

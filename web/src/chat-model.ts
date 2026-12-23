@@ -6,7 +6,8 @@ export type ChatBlock =
   | { kind: "thinking"; text: string }
   | { kind: "tool_call"; name: string; args: Record<string, unknown> }
   | { kind: "tool_result"; text: string }
-  | { kind: "image"; image: string };
+  | { kind: "image"; image: string }
+  | { kind: "compaction"; text: string };
 
 export type ChatRole = "user" | "assistant" | "tool" | "system";
 
@@ -96,6 +97,9 @@ function parseBlocks(value: unknown): ChatBlock[] | undefined {
         break;
       case "image":
         if (typeof raw.image === "string") blocks.push({ kind: "image", image: raw.image });
+        break;
+      case "compaction":
+        if (typeof raw.text === "string") blocks.push({ kind: "compaction", text: raw.text });
         break;
       default:
         break;

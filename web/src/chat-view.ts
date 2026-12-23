@@ -1010,6 +1010,9 @@ export class ChatPage {
   }
 
   #renderMessage(message: ChatMessage): HTMLElement {
+    if (message.role === "system" && message.blocks.some((block) => block.kind === "compaction")) {
+      return this.#compactionRow(message);
+    }
     const row = element("article", `chat-row chat-${message.role}`);
     const head = element("div", "chat-meta");
     head.append(element("span", "chat-role", message.role === "tool" ? "tool result" : message.role));
@@ -1089,6 +1092,24 @@ export class ChatPage {
       }
     }
     if (body.childElementCount > 0) row.append(body);
+    return row;
+  }
+
+  // #compactionRow marks where pi summarized older context. The summary stays
+  // folded so the transcript reads as one thread with a visible seam.
+  #compactionRow(message: ChatMessage): HTMLElement {
+    const row = element("article", "chat-row chat-compaction");
+    const details = element("details", "chat-compaction-details");
+    const summary = element("summary", "chat-compaction-summary");
+    summary.append(element("span", "chat-compaction-label", "Context compacted"));
+    const stamp = timeOf(message.at);
+    if (stamp) summary.append(element("span", "chat-time", stamp));
+    details.append(summary);
+    for (const block of message.blocks) {
+      if (block.kind !== "compaction" || block.text === "") continue;
+      details.append(element("pre", "chat-pre chat-compaction-body", block.text));
+    }
+    row.append(details);
     return row;
   }
 
