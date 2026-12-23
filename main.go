@@ -317,6 +317,7 @@ func run() error {
 	application.SetHome(homeFolder)
 	if actionClient != nil {
 		application.SetChatPrompter(actionClient)
+		application.SetChatKeys(actionClient)
 	}
 	application.SetFileUploads(uploadManager, uploadLimit)
 	application.SetBodyLimits(requestBodyTime, uploadMinRate)
