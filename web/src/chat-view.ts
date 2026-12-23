@@ -12,7 +12,7 @@ import {
   type ChatTarget,
 } from "./chat-model";
 import { groupMessages, latestWorkLine, workSteps, type ChatGroup } from "./chat-group";
-import { parsePromptButtons, type PromptButton } from "./chat-buttons";
+import { parseAskQuestions, parsePromptButtons, type AskQuestion, type PromptButton } from "./chat-buttons";
 import { contextLevel, fetchFleet, type FleetCard } from "./fleet-model";
 import { looksLikeHtml, renderMarkdown } from "./chat-markdown";
 
@@ -158,6 +158,7 @@ export class ChatPage {
   #sessionSheet: HTMLElement | undefined;
   #live = true;
   #onPickSession: ((file: string | undefined) => void) | undefined;
+  #onTerminal: (() => void) | undefined;
   #loading: HTMLElement | undefined;
   #start = 0;
   #hasMore = true;
@@ -179,6 +180,7 @@ export class ChatPage {
     this.#host = host;
     this.#target = target;
     this.#onPickSession = options.onPickSession;
+    this.#onTerminal = options.onTerminal;
     this.paneID = target.paneID;
     this.terminalID = target.terminalID;
     this.herdr = target.herdr === "core" ? "core" : "tui";
@@ -1033,6 +1035,13 @@ export class ChatPage {
           break;
         }
         case "tool_call": {
+          if (block.name === "ask_user_question") {
+            const questions = parseAskQuestions(block.args);
+            if (questions.length > 0) {
+              body.append(this.#questionCard(questions));
+              break;
+            }
+          }
           const summary = argSummary(block.args);
           const label = block.name || "tool";
           const call = this.#fold(`fold:${message.id}:${index}`, "chat-tool", summary === "" ? label : `${label} · ${summary}`);
@@ -1065,6 +1074,32 @@ export class ChatPage {
     }
     if (body.childElementCount > 0) row.append(body);
     return row;
+  }
+
+  // #questionCard renders ask_user_question as a readable prompt. Answering
+  // happens in the pi dialog, which lives in the Terminal view.
+  #questionCard(questions: AskQuestion[]): HTMLElement {
+    const card = element("div", "chat-question");
+    for (const question of questions) {
+      const block = element("div", "chat-question-block");
+      if (question.header) block.append(element("span", "chat-question-header", question.header));
+      block.append(element("p", "chat-question-text", question.question));
+      if (question.multiSelect) block.append(element("span", "chat-question-tag", "pick any"));
+      const list = element("ol", "chat-question-options");
+      for (const option of question.options) {
+        const item = element("li", "chat-question-option");
+        item.append(element("span", "chat-question-label", option.label));
+        if (option.description) item.append(element("span", "chat-question-description", option.description));
+        list.append(item);
+      }
+      block.append(list);
+      card.append(block);
+    }
+    if (this.#onTerminal) {
+      const open = action("Answer in Terminal", () => this.#onTerminal?.(), "chat-question-open");
+      card.append(open);
+    }
+    return card;
   }
 
   // #promptButtons renders assistant-offered choices. A tap sends the prompt

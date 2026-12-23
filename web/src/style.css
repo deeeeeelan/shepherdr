@@ -3732,3 +3732,79 @@ textarea::placeholder {
   display: grid;
   place-items: center;
 }
+
+/* ask_user_question shown as a readable prompt instead of raw JSON. */
+.chat-question {
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  padding: 0.65rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  background: var(--paper-raised);
+}
+
+.chat-question-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.chat-question-header {
+  align-self: flex-start;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.66rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.1rem 0.4rem;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--on-accent-soft);
+}
+
+.chat-question-text {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.chat-question-tag {
+  align-self: flex-start;
+  font-size: 0.66rem;
+  color: var(--ink-muted);
+}
+
+.chat-question-options {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+}
+
+.chat-question-option {
+  display: list-item;
+}
+
+.chat-question-label {
+  font-weight: 600;
+}
+
+.chat-question-description {
+  display: block;
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+}
+
+.chat-question-open {
+  align-self: flex-start;
+  border: none;
+  border-radius: 18px;
+  padding: 0.45rem 0.9rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+}

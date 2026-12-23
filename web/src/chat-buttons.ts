@@ -76,3 +76,49 @@ export function parsePromptButtons(input: string): ParsedButtons {
   });
   return { text: text.replace(/\n{3,}/g, "\n\n").trim(), rows };
 }
+
+export interface AskOption {
+  label: string;
+  description?: string;
+}
+
+export interface AskQuestion {
+  question: string;
+  header?: string;
+  multiSelect: boolean;
+  options: AskOption[];
+}
+
+// parseAskQuestions reads the ask_user_question tool arguments, so the chat can
+// show the question as a card instead of a JSON dump.
+export function parseAskQuestions(args: Record<string, unknown>): AskQuestion[] {
+  const raw = args.questions;
+  if (!Array.isArray(raw)) return [];
+  const questions: AskQuestion[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) continue;
+    const record = entry as Record<string, unknown>;
+    if (typeof record.question !== "string" || record.question.trim() === "") continue;
+    const options: AskOption[] = [];
+    if (Array.isArray(record.options)) {
+      for (const option of record.options) {
+        if (typeof option !== "object" || option === null || Array.isArray(option)) continue;
+        const fields = option as Record<string, unknown>;
+        if (typeof fields.label !== "string" || fields.label.trim() === "") continue;
+        options.push({
+          label: fields.label,
+          ...(typeof fields.description === "string" && fields.description !== "" ? { description: fields.description } : {}),
+        });
+      }
+    }
+    if (options.length === 0) continue;
+    const question: AskQuestion = {
+      question: record.question,
+      multiSelect: record.multiSelect === true,
+      options,
+    };
+    if (typeof record.header === "string" && record.header !== "") question.header = record.header;
+    questions.push(question);
+  }
+  return questions;
+}

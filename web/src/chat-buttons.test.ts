@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parsePromptButtons } from "./chat-buttons";
+import { parseAskQuestions, parsePromptButtons } from "./chat-buttons";
 
 test("a single comment becomes one button and leaves the text", () => {
   const input = 'Done.\n\n<!-- telegram_button {"label":"✅ Works","prompt":"It works."} -->';
@@ -27,4 +27,27 @@ test("a fence payload also works and bad payloads vanish", () => {
   const broken = parsePromptButtons('text <!-- telegram_button not json --> more');
   assert.equal(broken.rows.length, 0);
   assert.doesNotMatch(broken.text, /telegram_button/);
+});
+
+test("ask_user_question arguments become readable questions", () => {
+  const questions = parseAskQuestions({
+    questions: [
+      {
+        header: "Cadence",
+        question: "When should the scan run?",
+        multiSelect: true,
+        options: [
+          { label: "Hourly at :50", description: "9 scans/day." },
+          { label: "Every 30 min" },
+        ],
+      },
+    ],
+  });
+  assert.equal(questions.length, 1);
+  assert.equal(questions[0]?.header, "Cadence");
+  assert.equal(questions[0]?.multiSelect, true);
+  assert.equal(questions[0]?.options.length, 2);
+  assert.equal(questions[0]?.options[0]?.description, "9 scans/day.");
+  assert.deepEqual(parseAskQuestions({}), []);
+  assert.deepEqual(parseAskQuestions({ questions: [{ question: "x", options: [] }] }), []);
 });
