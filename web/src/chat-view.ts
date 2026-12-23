@@ -154,6 +154,7 @@ export class ChatPage {
   #multiPicks = new Map<string, Set<number>>();
   #workspaceID: string | undefined;
   #activity: HTMLElement | undefined;
+  #thinking: HTMLElement | undefined;
   #activityText: HTMLElement | undefined;
   #conversationTitle: HTMLElement | undefined;
   #conversationTag: HTMLElement | undefined;
@@ -206,6 +207,16 @@ export class ChatPage {
     }, { passive: true });
     this.#empty = element("p", "chat-empty", "No messages yet.");
     this.#list.append(this.#empty);
+    // Gemini-style live marker: three bouncing dots and a shimmering label at
+    // the tail of the conversation while the agent works.
+    const thinking = element("div", "chat-thinking-live");
+    const dots = element("span", "chat-thinking-dots");
+    dots.append(element("span", "chat-thinking-dot"), element("span", "chat-thinking-dot"), element("span", "chat-thinking-dot"));
+    thinking.append(dots, element("span", "chat-thinking-label", "Thinking"));
+    thinking.setAttribute("role", "status");
+    thinking.setAttribute("aria-live", "polite");
+    this.#thinking = thinking;
+    this.#list.append(thinking);
     const surface = element("div", "chat-surface");
     const bar = element("button", "chat-conversation-bar");
     bar.type = "button";
@@ -842,6 +853,7 @@ export class ChatPage {
     } else if (!this.#empty.isConnected) {
       this.#list.append(this.#empty);
     }
+    if (this.#thinking) this.#list.append(this.#thinking);
     this.#renderedCount = this.#messages.length;
     if (!follow) this.#list.scrollTop = previousTop;
     if (!follow && grown > 0) this.#unseen += grown;
