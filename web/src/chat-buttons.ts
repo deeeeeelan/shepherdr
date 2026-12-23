@@ -122,3 +122,21 @@ export function parseAskQuestions(args: Record<string, unknown>): AskQuestion[] 
   }
   return questions;
 }
+
+// multiSelectKeyPlan turns a set of chosen option indexes into the key presses
+// pi's multi-select dialog expects: pick each option from the remaining list,
+// then pick DONE after the options and OTHER.
+export function multiSelectKeyPlan(optionCount: number, picks: readonly number[]): string[] {
+  const keys: string[] = [];
+  const remaining = Array.from({ length: optionCount }, (_, index) => index);
+  const ordered = [...new Set(picks)].sort((left, right) => left - right);
+  for (const pick of ordered) {
+    const position = remaining.indexOf(pick);
+    if (position < 0) continue;
+    keys.push(...Array<string>(position).fill("down"), "enter");
+    remaining.splice(position, 1);
+  }
+  // DONE sits after the remaining options and OTHER.
+  keys.push(...Array<string>(remaining.length + 1).fill("down"), "enter");
+  return keys;
+}

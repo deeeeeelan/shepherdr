@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseAskQuestions, parsePromptButtons } from "./chat-buttons";
+import { multiSelectKeyPlan, parseAskQuestions, parsePromptButtons } from "./chat-buttons";
 
 test("a single comment becomes one button and leaves the text", () => {
   const input = 'Done.\n\n<!-- telegram_button {"label":"✅ Works","prompt":"It works."} -->';
@@ -50,4 +50,13 @@ test("ask_user_question arguments become readable questions", () => {
   assert.equal(questions[0]?.options[0]?.description, "9 scans/day.");
   assert.deepEqual(parseAskQuestions({}), []);
   assert.deepEqual(parseAskQuestions({ questions: [{ question: "x", options: [] }] }), []);
+});
+
+test("a multi-select plan picks each option then DONE", () => {
+  assert.deepEqual(multiSelectKeyPlan(2, [1]), ["down", "enter", "down", "down", "enter"]);
+  assert.deepEqual(multiSelectKeyPlan(2, [0, 1]), ["enter", "enter", "down", "enter"]);
+  assert.deepEqual(multiSelectKeyPlan(3, [2]), [
+    "down", "down", "enter",
+    "down", "down", "down", "enter",
+  ]);
 });

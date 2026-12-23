@@ -12,7 +12,7 @@ import {
   type ChatTarget,
 } from "./chat-model";
 import { groupMessages, latestWorkLine, workSteps, type ChatGroup } from "./chat-group";
-import { parseAskQuestions, parsePromptButtons, type AskQuestion, type PromptButton } from "./chat-buttons";
+import { multiSelectKeyPlan, parseAskQuestions, parsePromptButtons, type AskQuestion, type PromptButton } from "./chat-buttons";
 import { contextLevel, fetchFleet, type FleetCard } from "./fleet-model";
 import { looksLikeHtml, renderMarkdown } from "./chat-markdown";
 
@@ -151,6 +151,7 @@ export class ChatPage {
   #pendingStrip: HTMLElement | undefined;
   #pendingUrls: string[] = [];
   #questionProgress = new Map<string, number>();
+  #multiPicks = new Map<string, Set<number>>();
   #workspaceID: string | undefined;
   #activity: HTMLElement | undefined;
   #activityText: HTMLElement | undefined;
@@ -1090,22 +1091,27 @@ export class ChatPage {
       if (question.header) block.append(element("span", "chat-question-header", question.header));
       block.append(element("p", "chat-question-text", question.question));
       if (question.multiSelect) block.append(element("span", "chat-question-tag", "pick any"));
+      const choices = element("div", question.multiSelect ? "chat-question-choices chat-question-multi" : "chat-question-choices");
+      question.options.forEach((option, optionIndex) => {
+        const className = question.multiSelect ? "chat-question-choice chat-question-pick" : "chat-question-choice";
+        const run = question.multiSelect
+          ? () => this.#togglePick(key, questionIndex, optionIndex, choices)
+          : () => void this.#answerQuestion(card, key, questionIndex, optionIndex);
+        const button = action(option.label, run, className);
+        button.dataset.question = String(questionIndex);
+        button.dataset.option = String(optionIndex);
+        button.disabled = !this.#live || !active || questionIndex !== progress;
+        if (question.multiSelect) button.setAttribute("aria-pressed", "false");
+        if (option.description) button.title = option.description;
+        choices.append(button);
+        if (option.description) choices.append(element("span", "chat-question-description", option.description));
+      });
+      block.append(choices);
       if (question.multiSelect) {
-        const list = element("ol", "chat-question-options");
-        for (const option of question.options) list.append(this.#questionOption(option));
-        block.append(list);
-      } else {
-        const choices = element("div", "chat-question-choices");
-        question.options.forEach((option, optionIndex) => {
-          const button = action(option.label, () => void this.#answerQuestion(card, key, questionIndex, optionIndex), "chat-question-choice");
-          button.dataset.question = String(questionIndex);
-          button.dataset.option = String(optionIndex);
-          button.disabled = !this.#live || !active || questionIndex !== progress;
-          if (option.description) button.title = option.description;
-          choices.append(button);
-          if (option.description) choices.append(element("span", "chat-question-description", option.description));
-        });
-        block.append(choices);
+        const submit = action("Send picks", () => void this.#answerMulti(card, key, questionIndex, question.options.length), "chat-question-submit");
+        submit.dataset.question = String(questionIndex);
+        submit.disabled = true;
+        block.append(submit);
       }
       card.append(block);
     });
@@ -1123,13 +1129,24 @@ export class ChatPage {
     return item;
   }
 
-  // #answerQuestion drives the pi select dialog: one Down per option skipped,
-  // then Enter, pressed one at a time in order.
-  async #answerQuestion(card: HTMLElement, key: string, questionIndex: number, optionIndex: number): Promise<void> {
-    if (!this.#live) return;
-    const buttons = Array.from(card.querySelectorAll<HTMLButtonElement>(".chat-question-choice"));
-    for (const button of buttons) button.disabled = true;
-    const keys = [...Array<string>(optionIndex).fill("down"), "enter"];
+  #togglePick(key: string, questionIndex: number, optionIndex: number, choices: HTMLElement): void {
+    const mapKey = `${key}:${questionIndex}`;
+    let picks = this.#multiPicks.get(mapKey);
+    if (!picks) {
+      picks = new Set<number>();
+      this.#multiPicks.set(mapKey, picks);
+    }
+    if (picks.has(optionIndex)) picks.delete(optionIndex);
+    else picks.add(optionIndex);
+    const button = choices.querySelector<HTMLButtonElement>(`.chat-question-pick[data-option="${optionIndex}"]`);
+    button?.setAttribute("aria-pressed", picks.has(optionIndex) ? "true" : "false");
+    const card = choices.closest<HTMLElement>(".chat-question");
+    const submit = card?.querySelector<HTMLButtonElement>(`.chat-question-submit[data-question="${questionIndex}"]`);
+    if (submit) submit.disabled = picks.size === 0;
+  }
+
+  // #pressKeys sends one key per request in order, so Herdr queues them as typed.
+  async #pressKeys(keys: readonly string[]): Promise<string | undefined> {
     for (const pressed of keys) {
       const response = await fetch("/api/chat/keys", {
         method: "POST",
@@ -1150,22 +1167,69 @@ export class ChatPage {
         } catch {
           // Keep the generic message.
         }
-        for (const button of buttons) button.disabled = false;
-        if (this.#sendNote) {
-          this.#sendNote.hidden = false;
-          this.#sendNote.textContent = message;
-        }
-        return;
+        return message;
       }
       await new Promise((resolve) => window.setTimeout(resolve, 40));
     }
+    return undefined;
+  }
+
+  // #answerQuestion drives the pi select dialog: one Down per option skipped,
+  // then Enter, pressed one at a time in order.
+  async #answerQuestion(card: HTMLElement, key: string, questionIndex: number, optionIndex: number): Promise<void> {
+    if (!this.#live) return;
+    const buttons = Array.from(card.querySelectorAll<HTMLButtonElement>(".chat-question-choice"));
+    for (const button of buttons) button.disabled = true;
+    const error = await this.#pressKeys([...Array<string>(optionIndex).fill("down"), "enter"]);
+    if (error !== undefined) {
+      for (const button of buttons) button.disabled = false;
+      if (this.#sendNote) {
+        this.#sendNote.hidden = false;
+        this.#sendNote.textContent = error;
+      }
+      return;
+    }
     this.#questionProgress.set(key, questionIndex + 1);
-    for (const button of buttons) {
+    this.#advanceQuestion(card, key, questionIndex, optionIndex);
+  }
+
+  async #answerMulti(card: HTMLElement, key: string, questionIndex: number, optionCount: number): Promise<void> {
+    if (!this.#live) return;
+    const picks = this.#multiPicks.get(`${key}:${questionIndex}`);
+    if (!picks || picks.size === 0) return;
+    const buttons = Array.from(card.querySelectorAll<HTMLButtonElement>(".chat-question-choice, .chat-question-submit"));
+    for (const button of buttons) button.disabled = true;
+    const plan = multiSelectKeyPlan(optionCount, [...picks]);
+    const error = await this.#pressKeys(plan);
+    if (error !== undefined) {
+      for (const button of buttons) button.disabled = false;
+      if (this.#sendNote) {
+        this.#sendNote.hidden = false;
+        this.#sendNote.textContent = error;
+      }
+      return;
+    }
+    this.#questionProgress.set(key, questionIndex + 1);
+    for (const pick of picks) {
+      const button = card.querySelector<HTMLButtonElement>(`.chat-question-pick[data-question="${questionIndex}"][data-option="${pick}"]`);
+      button?.classList.add("chat-question-chosen");
+    }
+    this.#advanceQuestion(card, key, questionIndex);
+  }
+
+  #advanceQuestion(card: HTMLElement, key: string, answered: number, chosenOption?: number): void {
+    const next = this.#questionProgress.get(key) ?? answered + 1;
+    for (const button of Array.from(card.querySelectorAll<HTMLButtonElement>(".chat-question-choice"))) {
       const index = Number(button.dataset.question ?? "-1");
-      button.disabled = index !== questionIndex + 1;
-      if (index === questionIndex && Number(button.dataset.option ?? "-1") === optionIndex) {
+      button.disabled = index !== next;
+      if (chosenOption !== undefined && index === answered && Number(button.dataset.option ?? "-1") === chosenOption) {
         button.classList.add("chat-question-chosen");
       }
+    }
+    for (const submit of Array.from(card.querySelectorAll<HTMLButtonElement>(".chat-question-submit"))) {
+      const index = Number(submit.dataset.question ?? "-1");
+      const picks = this.#multiPicks.get(`${key}:${index}`);
+      submit.disabled = index !== next || !picks || picks.size === 0;
     }
   }
 

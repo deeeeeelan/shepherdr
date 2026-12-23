@@ -3843,3 +3843,26 @@ textarea::placeholder {
 .chat-question-choices .chat-question-description {
   flex-basis: 100%;
 }
+
+/* Multi-select choice chips toggle, then Send picks drives the dialogs. */
+.chat-question-pick[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--on-accent-soft);
+  border-color: var(--accent);
+}
+
+.chat-question-submit {
+  align-self: flex-start;
+  border: 1px solid var(--accent);
+  border-radius: 18px;
+  padding: 0.35rem 0.8rem;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.chat-question-submit:disabled {
+  opacity: 0.45;
+}
