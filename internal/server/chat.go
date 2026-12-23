@@ -16,16 +16,17 @@ import (
 
 // chatResponse is one poll of an agent transcript.
 type chatResponse struct {
-	Source   string         `json:"source"`
-	Session  string         `json:"session,omitempty"`
-	Title    string         `json:"title,omitempty"`
-	Live     bool           `json:"live"`
-	Agent    string         `json:"agent,omitempty"`
-	Cursor   int64          `json:"cursor"`
-	Start    int64          `json:"start"`
-	HasMore  bool           `json:"has_more"`
-	Messages []chat.Message `json:"messages"`
-	Reason   string         `json:"reason,omitempty"`
+	Source     string         `json:"source"`
+	Session    string         `json:"session,omitempty"`
+	Title      string         `json:"title,omitempty"`
+	Live       bool           `json:"live"`
+	Agent      string         `json:"agent,omitempty"`
+	Cursor     int64          `json:"cursor"`
+	Start      int64          `json:"start"`
+	HasMore    bool           `json:"has_more"`
+	Messages   []chat.Message `json:"messages"`
+	Reason     string         `json:"reason,omitempty"`
+	Compacting bool           `json:"compacting,omitempty"`
 }
 
 // maxPromptBytes bounds one prompt from the chat composer.
@@ -34,6 +35,17 @@ const maxPromptBytes = 16 << 10
 // chatPrompter submits a prompt to the agent in a pane.
 type chatPrompter interface {
 	Prompt(ctx context.Context, paneID, text string) error
+}
+
+// chatPaneReader reads one pane's visible terminal text.
+type chatPaneReader interface {
+	ReadPane(ctx context.Context, paneID string, lines int) (string, error)
+}
+
+// SetChatPaneReader offers the chat view a way to see a pane's visible screen,
+// so it can show compaction progress before pi writes the compaction entry.
+func (s *Server) SetChatPaneReader(reader chatPaneReader) {
+	s.chatPaneReader = reader
 }
 
 // SetChatPrompter offers the chat composer a way to send. Only the Herdr TUI
@@ -234,16 +246,23 @@ func (s *Server) chatMessages(writer http.ResponseWriter, request *http.Request)
 	if page.Messages == nil {
 		page.Messages = []chat.Message{}
 	}
+	compacting := false
+	if live && s.chatPaneReader != nil {
+		if screen, readErr := s.chatPaneReader.ReadPane(request.Context(), pane, 40); readErr == nil {
+			compacting = chat.CompactionRunning(screen)
+		}
+	}
 	writeChatJSON(writer, http.StatusOK, chatResponse{
-		Source:   "session",
-		Agent:    agent,
-		Session:  filepath.Base(path),
-		Title:    chat.SessionTitle(path),
-		Live:     live,
-		Cursor:   page.End,
-		Start:    page.Start,
-		HasMore:  before >= 0 && page.Start > 0 || before < 0 && after == 0 && page.Start > 0,
-		Messages: page.Messages,
+		Source:     "session",
+		Agent:      agent,
+		Session:    filepath.Base(path),
+		Title:      chat.SessionTitle(path),
+		Live:       live,
+		Cursor:     page.End,
+		Start:      page.Start,
+		HasMore:    before >= 0 && page.Start > 0 || before < 0 && after == 0 && page.Start > 0,
+		Messages:   page.Messages,
+		Compacting: compacting,
 	})
 }
 

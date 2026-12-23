@@ -492,3 +492,34 @@ func expectMutationResult(resultType string, required ...string) func(json.RawMe
 func requestDeadline() (deadline time.Time) {
 	return time.Now().Add(requestTimeout)
 }
+
+// ReadPane reads the visible text of one pane. Chat uses it to spot pi's
+// compaction progress line before the compaction entry lands in the session.
+func (c *Client) ReadPane(ctx context.Context, paneID string, lines int) (string, error) {
+	if paneID == "" {
+		return "", errors.New("pane_id is required")
+	}
+	if lines <= 0 {
+		lines = 40
+	}
+	params := struct {
+		PaneID    string `json:"pane_id"`
+		Source    string `json:"source"`
+		Lines     int    `json:"lines"`
+		Format    string `json:"format"`
+		StripANSI bool   `json:"strip_ansi"`
+	}{PaneID: paneID, Source: "visible", Lines: lines, Format: "text", StripANSI: true}
+	raw, err := c.mutateResult(ctx, "pane-read", "pane.read", params, expectMutationResult("pane_read", "read"))
+	if err != nil {
+		return "", err
+	}
+	var result struct {
+		Read struct {
+			Text string `json:"text"`
+		} `json:"read"`
+	}
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return "", fmt.Errorf("decode Herdr pane.read: %w", err)
+	}
+	return result.Read.Text, nil
+}

@@ -155,6 +155,7 @@ export class ChatPage {
   #workspaceID: string | undefined;
   #activity: HTMLElement | undefined;
   #thinking: HTMLElement | undefined;
+  #compacting: HTMLElement | undefined;
   #activityText: HTMLElement | undefined;
   #conversationTitle: HTMLElement | undefined;
   #conversationTag: HTMLElement | undefined;
@@ -217,6 +218,14 @@ export class ChatPage {
     thinking.setAttribute("aria-live", "polite");
     this.#thinking = thinking;
     this.#list.append(thinking);
+    // Compaction progress: pi writes its compaction entry only when the work
+    // ends, so a server-side terminal check drives this live marker.
+    const compacting = element("div", "chat-compacting-live");
+    compacting.append(element("span", "chat-compacting-spinner"), element("span", "chat-compacting-label", "Compacting context…"));
+    compacting.setAttribute("role", "status");
+    compacting.setAttribute("aria-live", "polite");
+    this.#compacting = compacting;
+    this.#list.append(compacting);
     const surface = element("div", "chat-surface");
     const bar = element("button", "chat-conversation-bar");
     bar.type = "button";
@@ -275,6 +284,7 @@ export class ChatPage {
       onMessages: (incoming, poll) => {
         if (poll.agent) this.#agent = poll.agent;
         this.#setLive(poll.live);
+        this.#setCompacting(poll.compacting === true);
         if (this.#conversationTitle) {
           this.#conversationTitle.textContent = poll.title && poll.title !== "" ? poll.title : poll.session ?? "Conversation";
         }
@@ -302,6 +312,7 @@ export class ChatPage {
       return;
     }
     if (page.agent) this.#agent = page.agent;
+    this.#setCompacting(page.compacting === true);
     this.#messages = page.messages;
     this.#start = page.start;
     this.#hasMore = page.hasMore;
@@ -768,6 +779,16 @@ export class ChatPage {
     else this.#poller.start();
   };
 
+  // #setCompacting shows the live compaction marker while pi compacts context.
+  #setCompacting(compacting: boolean): void {
+    if (!this.#compacting) return;
+    const follow = this.#nearBottom() || this.#pinned;
+    this.#host.classList.toggle("chat-compacting", compacting);
+    if (compacting) this.#list.append(this.#compacting);
+    if (compacting && follow) this.#list.scrollTop = this.#list.scrollHeight;
+    this.#updateLatestAction();
+  }
+
   // #setActivity shows a pulsing marker while the agent works, so a busy turn
   // reads as alive without opening anything.
   #setActivity(status: string | undefined): void {
@@ -854,6 +875,7 @@ export class ChatPage {
       this.#list.append(this.#empty);
     }
     if (this.#thinking) this.#list.append(this.#thinking);
+    if (this.#compacting) this.#list.append(this.#compacting);
     this.#renderedCount = this.#messages.length;
     if (!follow) this.#list.scrollTop = previousTop;
     if (!follow && grown > 0) this.#unseen += grown;

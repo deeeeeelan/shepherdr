@@ -318,6 +318,7 @@ func run() error {
 	if actionClient != nil {
 		application.SetChatPrompter(actionClient)
 		application.SetChatKeys(actionClient)
+		application.SetChatPaneReader(actionClient)
 	}
 	application.SetFileUploads(uploadManager, uploadLimit)
 	application.SetBodyLimits(requestBodyTime, uploadMinRate)

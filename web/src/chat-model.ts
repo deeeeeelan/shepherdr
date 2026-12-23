@@ -29,6 +29,7 @@ export interface ChatPoll {
   session?: string;
   title?: string;
   live: boolean;
+  compacting?: boolean;
   messages: ChatMessage[];
   reason?: string;
 }
@@ -137,6 +138,7 @@ export function parseChatPoll(value: unknown): ChatPoll | undefined {
     hasMore: value.has_more === true,
     live: value.live !== false,
   };
+  if (value.compacting === true) poll.compacting = true;
   if (typeof value.agent === "string") poll.agent = value.agent;
   if (typeof value.session === "string") poll.session = value.session;
   if (typeof value.title === "string") poll.title = value.title;

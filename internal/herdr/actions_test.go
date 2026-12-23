@@ -290,3 +290,52 @@ func TestMutationWithoutMatchingResultIsUnknown(t *testing.T) {
 		t.Fatalf("mismatched mutation result = %v, want uncertain error", err)
 	}
 }
+
+func TestReadPaneRequestsVisibleText(t *testing.T) {
+	socketPath := shortSocketPath(t)
+	listener, err := net.Listen("unix", socketPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	serverDone := make(chan error, 1)
+	go func() {
+		connection, acceptErr := listener.Accept()
+		if acceptErr != nil {
+			serverDone <- acceptErr
+			return
+		}
+		defer connection.Close()
+		var request struct {
+			ID     string         `json:"id"`
+			Method string         `json:"method"`
+			Params map[string]any `json:"params"`
+		}
+		if decodeErr := json.NewDecoder(connection).Decode(&request); decodeErr != nil {
+			serverDone <- decodeErr
+			return
+		}
+		want := map[string]any{"pane_id": "w1:p2", "source": "visible", "lines": float64(40), "format": "text", "strip_ansi": true}
+		if request.Method != "pane.read" || !reflect.DeepEqual(request.Params, want) {
+			serverDone <- &testError{"unexpected pane read request"}
+			return
+		}
+		serverDone <- json.NewEncoder(connection).Encode(map[string]any{
+			"id": request.ID,
+			"result": map[string]any{
+				"type": "pane_read",
+				"read": map[string]any{"text": "── Compacting context… ──"},
+			},
+		})
+	}()
+	text, err := NewClient(socketPath, discardLogger()).ReadPane(context.Background(), "w1:p2", 40)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-serverDone; err != nil {
+		t.Fatal(err)
+	}
+	if text != "── Compacting context… ──" {
+		t.Fatalf("text = %q", text)
+	}
+}

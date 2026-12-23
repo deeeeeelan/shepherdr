@@ -53,6 +53,7 @@ type Server struct {
 	home             string
 	chatPrompter     chatPrompter
 	chatKeys         chatKeySender
+	chatPaneReader   chatPaneReader
 	chatCache        *chat.Cache
 	limitsMutex      sync.Mutex
 	limits           map[string]int
