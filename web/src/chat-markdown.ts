@@ -179,7 +179,12 @@ function tableNode(lines: readonly string[], index: number, document: Document):
     cursor += 1;
   }
   table.append(body);
-  return { node: table, next: cursor };
+  // Wide tables scroll sideways instead of squeezing columns into one letter
+  // per line on a phone.
+  const scroller = document.createElement("div");
+  scroller.className = "chat-table-scroll";
+  scroller.append(table);
+  return { node: scroller, next: cursor };
 }
 
 function listNode(lines: readonly string[], index: number, document: Document): { node: HTMLElement; next: number } {

@@ -2812,8 +2812,17 @@ button.terminal-row:hover {
   line-height: 1.45;
 }
 
+.chat-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 0.35rem;
+}
+
 .chat-table {
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
   border-collapse: collapse;
   font-size: 0.82rem;
 }

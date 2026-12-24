@@ -45,7 +45,7 @@ test("unordered and ordered lists split into items", () => {
 
 test("a pipe table becomes a real table with a header row", () => {
   const markup = html("| Branch | Commit |\n| --- | --- |\n| master | 4f0170d |\n| feat | 3a2a1de |\n");
-  assert.match(markup, /<table class="chat-table">/);
+  assert.match(markup, /<div class="chat-table-scroll"><table class="chat-table">/);
   assert.equal((markup.match(/<th>/g) ?? []).length, 2);
   assert.equal((markup.match(/<td>/g) ?? []).length, 4);
   assert.match(markup, /<td>3a2a1de<\/td>/);
