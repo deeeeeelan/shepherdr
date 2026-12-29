@@ -3681,9 +3681,25 @@ textarea::placeholder {
 
 .chat-composer-row {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto 1fr auto auto;
   gap: 0.5rem;
   align-items: end;
+}
+
+.chat-stop {
+  min-height: 2.4rem;
+  padding: 0 0.9rem;
+  border-radius: 1.1rem;
+  border: 1px solid color-mix(in srgb, var(--blocked) 55%, transparent);
+  background: color-mix(in srgb, var(--blocked) 14%, var(--paper-raised));
+  color: var(--blocked);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.chat-stop:disabled {
+  opacity: 0.45;
 }
 
 .chat-attachments {

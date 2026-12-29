@@ -156,6 +156,9 @@ export class ChatPage {
   #activity: HTMLElement | undefined;
   #thinking: HTMLElement | undefined;
   #compacting: HTMLElement | undefined;
+  #stop: HTMLButtonElement | undefined;
+  #working = false;
+  #compactingNow = false;
   #activityText: HTMLElement | undefined;
   #conversationTitle: HTMLElement | undefined;
   #conversationTag: HTMLElement | undefined;
@@ -410,8 +413,13 @@ export class ChatPage {
     if (this.herdr === "core") attach.hidden = true;
     const send = element("button", "chat-send", "Send");
     send.type = "submit";
+    const stop = action("Stop", () => void this.#stopWorking(), "chat-stop");
+    stop.setAttribute("aria-label", "Stop the agent");
+    stop.title = "Stop the agent (Escape)";
+    stop.hidden = true;
+    this.#stop = stop;
     const row = element("div", "chat-composer-row");
-    row.append(attach, attachInput, field, send);
+    row.append(attach, attachInput, field, send, stop);
     const note = element("p", "chat-send-note", "");
     note.hidden = true;
     form.append(strip, row, note);
@@ -425,6 +433,7 @@ export class ChatPage {
     this.#composer = field;
     this.#send = send;
     this.#sendNote = note;
+    this.#updateStop();
     return form;
   }
 
@@ -667,6 +676,7 @@ export class ChatPage {
       this.#composer.placeholder = live ? "Message the agent" : "Viewing an earlier conversation";
     }
     if (this.#send) this.#send.disabled = !live;
+    this.#updateStop();
     if (this.#attachAction) this.#attachAction.hidden = !live || this.herdr === "core";
     if (this.#pendingStrip && !live) this.#pendingStrip.hidden = true;
     else if (this.#pendingStrip && this.#pendingFiles.length > 0) this.#pendingStrip.hidden = false;
@@ -783,10 +793,34 @@ export class ChatPage {
   #setCompacting(compacting: boolean): void {
     if (!this.#compacting) return;
     const follow = this.#nearBottom() || this.#pinned;
+    const changed = this.#compactingNow !== compacting;
+    this.#compactingNow = compacting;
     this.#host.classList.toggle("chat-compacting", compacting);
     if (compacting) this.#list.append(this.#compacting);
     if (compacting && follow) this.#list.scrollTop = this.#list.scrollHeight;
+    if (changed) this.#updateStop();
     this.#updateLatestAction();
+  }
+
+  // #updateStop offers Escape while the agent works or pi compacts context.
+  #updateStop(): void {
+    if (!this.#stop) return;
+    this.#stop.hidden = !(this.#working || this.#compactingNow) || !this.#live;
+  }
+
+  // #stopWorking presses Escape in the pane, the same interrupt pi reads at
+  // the terminal. The next status update hides the button.
+  async #stopWorking(): Promise<void> {
+    if (!this.#stop || !this.#live) return;
+    this.#stop.disabled = true;
+    const error = await this.#pressKeys(["escape"]);
+    if (error !== undefined && this.#sendNote) {
+      this.#sendNote.hidden = false;
+      this.#sendNote.textContent = error;
+    }
+    window.setTimeout(() => {
+      if (this.#stop) this.#stop.disabled = false;
+    }, 700);
   }
 
   // #setActivity shows a pulsing marker while the agent works, so a busy turn
@@ -794,9 +828,12 @@ export class ChatPage {
   #setActivity(status: string | undefined): void {
     if (!this.#activity) return;
     const working = status === "working";
+    const changed = this.#working !== working;
+    this.#working = working;
     this.#activity.hidden = !working;
     this.#activity.classList.toggle("chat-activity-working", working);
     this.#host.classList.toggle("chat-agent-working", working);
+    if (changed) this.#updateStop();
   }
 
   updateTarget(title: string, subtitle?: string): void {
