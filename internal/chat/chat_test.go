@@ -34,13 +34,16 @@ func TestParseReadsRolesBlocksAndCost(t *testing.T) {
 	if cursor != int64(len(fixture)) {
 		t.Fatalf("cursor = %d, want %d", cursor, len(fixture))
 	}
-	if len(messages) != 5 {
-		t.Fatalf("messages = %d, want 5", len(messages))
+	if len(messages) != 6 {
+		t.Fatalf("messages = %d, want 6", len(messages))
 	}
-	if messages[0].Role != RoleUser || messages[0].Blocks[0].Text != "what is pwd" {
-		t.Fatalf("first message = %+v", messages[0])
+	if messages[0].Role != RoleSystem || messages[0].Blocks[0].Kind != BlockModel || messages[0].Blocks[0].Text != "deepseek-flash" {
+		t.Fatalf("model change = %+v", messages[0])
 	}
-	assistant := messages[1]
+	if messages[1].Role != RoleUser || messages[1].Blocks[0].Text != "what is pwd" {
+		t.Fatalf("first message = %+v", messages[1])
+	}
+	assistant := messages[2]
 	if assistant.Role != RoleAssistant || assistant.Cost != 0.000222036 {
 		t.Fatalf("assistant = %+v", assistant)
 	}
@@ -50,11 +53,11 @@ func TestParseReadsRolesBlocksAndCost(t *testing.T) {
 	if assistant.Blocks[1].Name != "bash" || assistant.Blocks[1].Args["command"] != "pwd" {
 		t.Fatalf("tool call = %+v", assistant.Blocks[1])
 	}
-	if messages[2].Role != RoleTool || messages[2].Blocks[0].Text != "/home/dietpi" {
-		t.Fatalf("tool result = %+v", messages[2])
+	if messages[3].Role != RoleTool || messages[3].Blocks[0].Text != "/home/dietpi" {
+		t.Fatalf("tool result = %+v", messages[3])
 	}
-	if messages[4].Role != RoleUser || messages[4].Blocks[0].Text != "plain string content" {
-		t.Fatalf("string content = %+v", messages[4])
+	if messages[5].Role != RoleUser || messages[5].Blocks[0].Text != "plain string content" {
+		t.Fatalf("string content = %+v", messages[5])
 	}
 }
 
@@ -64,7 +67,7 @@ func TestParseResumesFromCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(first) != 5 {
+	if len(first) != 6 {
 		t.Fatalf("first read = %d messages", len(first))
 	}
 	again, next, err := Parse(path, cursor)
@@ -265,10 +268,10 @@ func TestParseTurnsCompactionIntoSystemMarker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(messages) != 6 {
-		t.Fatalf("messages = %d, want 6", len(messages))
+	if len(messages) != 7 {
+		t.Fatalf("messages = %d, want 7", len(messages))
 	}
-	last := messages[5]
+	last := messages[6]
 	if last.Role != RoleSystem || len(last.Blocks) != 1 || last.Blocks[0].Kind != BlockCompaction {
 		t.Fatalf("compaction marker = %+v", last)
 	}

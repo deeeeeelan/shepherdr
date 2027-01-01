@@ -4056,3 +4056,23 @@ textarea::placeholder {
   .chat-compacting-label { animation: none; }
   .chat-compacting-label { color: var(--ink-muted); background: none; }
 }
+
+/* Model switch seam. */
+.chat-model-change {
+  align-self: stretch;
+  max-width: none;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.5rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.4rem;
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.chat-model-change-label {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}

@@ -3,6 +3,7 @@ import {
   fetchChatModels,
   fetchChatPage,
   fetchPiSessions,
+  latestModel,
   mergeChatMessages,
   modelLabel,
   modelReference,
@@ -156,6 +157,7 @@ export class ChatPage {
   #activity: HTMLElement | undefined;
   #thinking: HTMLElement | undefined;
   #compacting: HTMLElement | undefined;
+  #pendingModel: string | undefined;
   #stop: HTMLButtonElement | undefined;
   #working = false;
   #compactingNow = false;
@@ -291,6 +293,11 @@ export class ChatPage {
         if (this.#conversationTitle) {
           this.#conversationTitle.textContent = poll.title && poll.title !== "" ? poll.title : poll.session ?? "Conversation";
         }
+        const confirmsModel = incoming.some((message) =>
+          message.blocks.some((block) => block.kind === "model") ||
+          (message.role === "assistant" && message.model !== undefined),
+        );
+        if (confirmsModel) this.#pendingModel = undefined;
         this.#messages = mergeChatMessages(this.#messages, incoming);
         this.#showEmpty(poll);
         this.#renderNew();
@@ -559,6 +566,7 @@ export class ChatPage {
       return;
     }
     this.#model = model.id;
+    this.#pendingModel = model.id;
     this.#updateModelAction();
     this.#poller?.pollNow();
   }
@@ -916,8 +924,8 @@ export class ChatPage {
     this.#renderedCount = this.#messages.length;
     if (!follow) this.#list.scrollTop = previousTop;
     if (!follow && grown > 0) this.#unseen += grown;
-    const current = [...this.#messages].reverse().find((message) => message.role === "assistant" && message.model);
-    if (current?.model) this.#model = current.model;
+    const current = this.#pendingModel ?? latestModel(this.#messages);
+    if (current !== undefined) this.#model = current;
     this.#updateModelAction();
     if (follow) {
       this.#list.scrollTop = this.#list.scrollHeight;
@@ -1072,6 +1080,9 @@ export class ChatPage {
     if (message.role === "system" && message.blocks.some((block) => block.kind === "compaction")) {
       return this.#compactionRow(message);
     }
+    if (message.role === "system" && message.blocks.some((block) => block.kind === "model")) {
+      return this.#modelRow(message);
+    }
     const row = element("article", `chat-row chat-${message.role}`);
     const head = element("div", "chat-meta");
     head.append(element("span", "chat-role", message.role === "tool" ? "tool result" : message.role));
@@ -1169,6 +1180,22 @@ export class ChatPage {
       details.append(element("pre", "chat-pre chat-compaction-body", block.text));
     }
     row.append(details);
+    return row;
+  }
+
+  // #modelRow marks where pi changed model, so the switch is visible in the
+  // transcript and the header can read the session's current model.
+  #modelRow(message: ChatMessage): HTMLElement {
+    const row = element("article", "chat-row chat-model-change");
+    for (const block of message.blocks) {
+      if (block.kind !== "model" || block.text === "") continue;
+      const label = element("span", "chat-model-change-label", `Model · ${block.text}`);
+      label.title = block.name ? `${block.name}/${block.text}` : block.text;
+      row.append(label);
+      const stamp = timeOf(message.at);
+      if (stamp) row.append(element("span", "chat-time", stamp));
+      break;
+    }
     return row;
   }
 

@@ -7,7 +7,8 @@ export type ChatBlock =
   | { kind: "tool_call"; name: string; args: Record<string, unknown> }
   | { kind: "tool_result"; text: string }
   | { kind: "image"; image: string }
-  | { kind: "compaction"; text: string };
+  | { kind: "compaction"; text: string }
+  | { kind: "model"; text: string; name?: string };
 
 export type ChatRole = "user" | "assistant" | "tool" | "system";
 
@@ -101,6 +102,14 @@ function parseBlocks(value: unknown): ChatBlock[] | undefined {
         break;
       case "compaction":
         if (typeof raw.text === "string") blocks.push({ kind: "compaction", text: raw.text });
+        break;
+      case "model":
+        if (typeof raw.text === "string") {
+          const block: ChatBlock = typeof raw.name === "string"
+            ? { kind: "model", text: raw.text, name: raw.name }
+            : { kind: "model", text: raw.text };
+          blocks.push(block);
+        }
         break;
       default:
         break;
@@ -196,6 +205,19 @@ export async function fetchChatModels(): Promise<ChatModelsResult> {
   } catch {
     return { ok: false, models: [], error: "Model list unavailable: offline." };
   }
+}
+
+// latestModel reads the model the session is on now. A model_change event or
+// an assistant turn both carry it; the newest in transcript order wins.
+export function latestModel(messages: readonly ChatMessage[]): string | undefined {
+  let model: string | undefined;
+  for (const message of messages) {
+    if (message.role === "assistant" && message.model) model = message.model;
+    for (const block of message.blocks) {
+      if (block.kind === "model" && block.text !== "") model = block.text;
+    }
+  }
+  return model;
 }
 
 export function modelLabel(model: ChatModel): string {
